@@ -376,10 +376,69 @@ const TaxINVoiceReceipt = ({
                         rateAmount: 0,
                         hmCharges:0,
                 }
-        );
+        ); 
+
+        // Add this function before your component
+const numberToIndianWords = (num) => {
+    if (num === 0) return "Zero";
+    
+    const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+        'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+    const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+    
+    const convertToWords = (n) => {
+        if (n < 20) return ones[n];
+        if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 !== 0 ? ' ' + ones[n % 10] : '');
+        if (n < 1000) return ones[Math.floor(n / 100)] + ' Hundred' + (n % 100 !== 0 ? ' ' + convertToWords(n % 100) : '');
+        return '';
+    };
+    
+    const numStr = num.toString();
+    const length = numStr.length;
+    
+    // Handle up to crores (7 digits) and beyond
+    if (length <= 3) {
+        return convertToWords(num);
+    }
+    
+    let result = '';
+    let remaining = num;
+    
+    // Handle crores (1 crore = 10,000,000)
+    if (remaining >= 10000000) {
+        const crores = Math.floor(remaining / 10000000);
+        result += convertToWords(crores) + ' Crore';
+        remaining = remaining % 10000000;
+        if (remaining > 0) result += ' ';
+    }
+    
+    // Handle lakhs (1 lakh = 100,000)
+    if (remaining >= 100000) {
+        const lakhs = Math.floor(remaining / 100000);
+        result += convertToWords(lakhs) + ' Lakh';
+        remaining = remaining % 100000;
+        if (remaining > 0) result += ' ';
+    }
+    
+    // Handle thousands
+    if (remaining >= 1000) {
+        const thousands = Math.floor(remaining / 1000);
+        result += convertToWords(thousands) + ' Thousand';
+        remaining = remaining % 1000;
+        if (remaining > 0) result += ' ';
+    }
+    
+    // Handle remaining (hundreds and below)
+    if (remaining > 0) {
+        result += convertToWords(remaining);
+    }
+    
+    return result;
+};
 
         // Convert the value into words
-        const netBillValueInWords = toWords(netPayableAmount).replace(/(^\w|\s\w)/g, (m) => m.toUpperCase());
+        // const netBillValueInWords = toWords(netPayableAmount).replace(/(^\w|\s\w)/g, (m) => m.toUpperCase()); 
+        const netBillValueInWords = numberToIndianWords(Math.round(netPayableAmount)).replace(/(^\w|\s\w)/g, (m) => m.toUpperCase());
         const currentTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const formatDate = (dateString) => {
                 if (!dateString) return "";
