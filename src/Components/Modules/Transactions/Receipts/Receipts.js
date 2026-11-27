@@ -454,60 +454,116 @@ const RepairForm = () => {
     fetchCompanies();
   }, []);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+const handleSubmit = async (e) => {
+  e.preventDefault();
 
-    // ✅ Validation for Paid Amount / Advance Amount
-    if (!formData.discount_amt || Number(formData.discount_amt) <= 0) {
-      alert("Please enter the Paid Amount.");
-      return;
+  // ✅ Validation for Paid Amount / Advance Amount
+  if (!formData.discount_amt || Number(formData.discount_amt) <= 0) {
+    alert("Please enter the Paid Amount.");
+    return;
+  }
+
+  // Validate account name is selected
+  if (!formData.account_name) {
+    alert("Please select an Account Name.");
+    return;
+  }
+
+  // Validate invoice number is selected (except for advance)
+  if (!formData.invoice_number && !formData.is_advance) {
+    alert("Please select an Invoice Number.");
+    return;
+  }
+
+  try {
+    const endpoint = id
+      ? `${baseURL}/edit/receipt/${id}`
+      : `${baseURL}/post/payments`;
+    const method = id ? "PUT" : "POST";
+
+    // Create a copy of formData to send
+    const dataToSend = { ...formData };
+
+    // If it's an advance payment, set total_amt to discount_amt
+    if (formData.is_advance) {
+      dataToSend.total_amt = dataToSend.discount_amt;
+      dataToSend.cash_amt = "0.00";
     }
+
+    // Save the receipt first
+    const response = await fetch(endpoint, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(dataToSend),
+    });
+
+    if (!response.ok) throw new Error("Failed to save data");
+
+    alert(`Receipt ${id ? "updated" : "saved"} successfully!`);
+    setIsSubmitted(true);
+
+    console.log("FormData being passed to PDF generation:", dataToSend);
+
+    // Generate PDF
+    const pdfBlob = await pdf(
+      <PDFContent
+        formData={dataToSend}
+        repairDetails={repairDetails}
+        company={company}
+      />,
+    ).toBlob();
+
+    await handleSavePDFToServer(pdfBlob, dataToSend.receipt_no);
+
+    // After successful receipt save, create ledger entries
     try {
-      const endpoint = id
-        ? `${baseURL}/edit/receipt/${id}`
-        : `${baseURL}/post/payments`;
-      const method = id ? "PUT" : "POST";
+      // Get account_id from account_details based on account_name
+      const accountDetailsResponse = await axios.get(`${baseURL}/get/account-details`);
+      const accountDetails = accountDetailsResponse.data;
+      
+      const matchedAccount = accountDetails.find(
+        acc => acc.account_name.toUpperCase() === formData.account_name.toUpperCase()
+      );
 
-      // Create a copy of formData to send
-      const dataToSend = { ...formData };
+      if (!matchedAccount) {
+        console.warn("Account not found in account_details for:", formData.account_name);
+        alert("Warning: Receipt saved but account not found in ledger. Please check.");
+      } else {
+        // Prepare ledger data
+        const receiptAmount = formData.is_advance 
+          ? parseFloat(formData.discount_amt) || 0
+          : parseFloat(formData.discount_amt) || 0;
 
-      // If it's an advance payment, set total_amt to discount_amt
-      if (formData.is_advance) {
-        dataToSend.total_amt = dataToSend.discount_amt;
-        dataToSend.cash_amt = "0.00";
+        const ledgerData = {
+          account_id: matchedAccount.account_id,
+          account_name: matchedAccount.account_name,
+          invoice_number: formData.is_advance ? 'ADVANCE' : formData.invoice_number,
+          transaction_date: formData.date,
+          receipt_amount: receiptAmount,
+          receipt_mode: formData.mode || 'Cash',
+          reference_number: formData.cheque_number || '',
+          is_advance: formData.is_advance || false,
+          transaction_type: formData.is_advance ? 'Advance Receipt' : 'Receipt'
+        };
+
+        console.log("Ledger Data for Receipt:", ledgerData);
+
+        // Call the ledger API
+        await axios.post(`${baseURL}/ledger/receipt`, ledgerData);
+        console.log('Ledger entries created for receipt invoice:', formData.invoice_number || 'ADVANCE');
       }
-
-      const response = await fetch(endpoint, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(dataToSend),
-      });
-
-      if (!response.ok) throw new Error("Failed to save data");
-
-      alert(`Receipt ${id ? "updated" : "saved"} successfully!`);
-      setIsSubmitted(true);
-
-      console.log("FormData being passed to PDF generation:", dataToSend);
-
-      // Generate PDF
-      const pdfBlob = await pdf(
-        <PDFContent
-          formData={dataToSend}
-          repairDetails={repairDetails}
-          company={company}
-        />,
-      ).toBlob();
-
-      // saveAs(pdfBlob, `${formData.receipt_no}.pdf`);
-      await handleSavePDFToServer(pdfBlob, dataToSend.receipt_no);
-
-      // Navigate back
-      navigate(-1);
-    } catch (error) {
-      alert(`Error: ${error.message}`);
+    } catch (ledgerError) {
+      console.error("Error creating ledger entries:", ledgerError);
+      console.error("Error details:", ledgerError.response?.data || ledgerError.message);
+      alert("Warning: Receipt saved but ledger entries could not be created. Please check the ledger manually.");
     }
-  };
+
+    // Navigate back
+    navigate(-1);
+  } catch (error) {
+    alert(`Error: ${error.message}`);
+  }
+};
 
   const handleSavePDFToServer = async (pdfBlob, estimateNumber) => {
     const formData = new FormData();

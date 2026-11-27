@@ -563,7 +563,20 @@ const URDPurchase = () => {
 
         // Update the local state
         const storedStones = JSON.parse(localStorage.getItem("stoneDetails")) || [];
-        const newEntry = { ...formData, tag_id: latestTagId, stoneDetails: storedStones };
+        // const newEntry = { ...formData, tag_id: latestTagId, stoneDetails: storedStones }; 
+
+        // Strip header-level fields from the row snapshot so they don't override
+        // formData (e.g. bill_date) during save on the backend.
+        const {
+          bill_date, due_date, date, invoice, customer_id, mobile,
+          account_name, gst_in, terms, bill_no, ...rowFields
+        } = formData;
+
+        const newEntry = {
+          ...rowFields,
+          tag_id: latestTagId,
+          stoneDetails: storedStones,
+        };
 
         let updatedTableData;
         if (editingIndex !== null) {
@@ -725,9 +738,9 @@ const URDPurchase = () => {
   const handleSave = async (e) => {
     e.preventDefault();
 
-    // Check if the customer's mobile number is provided
+    // Check if the supplier's mobile number is provided
     if (!formData.mobile || formData.mobile.trim() === "") {
-      alert("Please select or enter customer's mobile number");
+      alert("Please select or enter supplier's mobile number");
       return;
     }
 
@@ -741,7 +754,7 @@ const URDPurchase = () => {
     try {
       // Prepare data for saving
       const dataToSave = {
-        formData: { ...formData, }, // Include form data as it is
+        formData: { ...formData, },
         table_data: tableData.map((row) => ({
           ...row,
         })),
@@ -755,6 +768,62 @@ const URDPurchase = () => {
       });
 
       console.log("Purchase saved successfully:", response.data);
+
+      // After successful save, create ledger entries
+      try {
+        // Calculate amounts for ledger
+        // Get the total purchase amount from tableData or formData
+        const totalPurchaseAmount = tableData.reduce((sum, item) => {
+          return sum + (parseFloat(item.final_amt) || 0);
+        }, 0);
+
+        // For purchase, we need to calculate tax from the total
+        // Assuming tax is included in the total, we need to extract it
+        // Or you can use the tax_amt from your data
+        const taxAmount = tableData.reduce((sum, item) => {
+          return sum + (parseFloat(item.tax_amt) || 0);
+        }, 0);
+
+        const purchaseAmount = totalPurchaseAmount - taxAmount;
+        const cgstAmount = taxAmount / 2 || 0;
+        const sgstAmount = taxAmount / 2 || 0;
+        const finalTotal = totalPurchaseAmount || 0;
+
+        console.log('Ledger Amounts for Purchase:', {
+          purchaseAmount: purchaseAmount,
+          cgstAmount: cgstAmount,
+          sgstAmount: sgstAmount,
+          finalTotal: finalTotal,
+          supplier_id: formData.customer_id,
+          supplier_name: formData.account_name,
+          invoice_number: formData.invoice,
+          transaction_date: formData.bill_date || formData.date
+        });
+
+        // Create ledger entries via API call
+        const ledgerData = {
+          supplier_id: formData.customer_id,
+          supplier_name: formData.account_name,
+          invoice_number: formData.invoice,
+          transaction_date: formData.bill_date || formData.date || new Date().toISOString().split('T')[0],
+          purchase_amount: purchaseAmount,      // Purchase amount (excluding GST)
+          cgst_amount: cgstAmount,              // CGST amount
+          sgst_amount: sgstAmount,              // SGST amount
+          total_amount: finalTotal,             // Total amount (including GST)
+          net_wt: 0,
+          gross_wt: 0
+        };
+
+        // Call the ledger API for purchase
+        await axios.post(`${baseURL}/ledger/purchase`, ledgerData);
+
+        console.log('Ledger entries created for purchase invoice:', formData.invoice);
+      } catch (ledgerError) {
+        console.error("Error creating ledger entries:", ledgerError);
+        console.error("Error details:", ledgerError.response?.data || ledgerError.message);
+        alert("Warning: Purchase saved but ledger entries could not be created. Please check the ledger manually.");
+      }
+
       alert("Purchase saved successfully");
 
       // Reset formData and tableData
@@ -807,7 +876,6 @@ const URDPurchase = () => {
         clarity: "",
         carat_wt: "",
         stone_price: "",
-        // final_stone_amount: "",
         balance_after_receipt: "0",
         balWt_after_payment: "0",
         other_charges: "",
@@ -818,10 +886,10 @@ const URDPurchase = () => {
       setTableData([]);
       localStorage.removeItem("purchaseFormData");
       localStorage.removeItem("tableData");
-      // window.location.reload();
       navigate("/purchasetable");
     } catch (error) {
       console.error("Error saving data:", error);
+      alert("Error saving data: " + (error.response?.data?.message || error.message));
     }
   };
 

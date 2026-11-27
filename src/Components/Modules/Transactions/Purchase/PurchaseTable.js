@@ -31,10 +31,18 @@ const RepairsTable = () => {
         Header: 'Sr. No.',
         Cell: ({ row }) => row.index + 1,
       },
+      // {
+      //   Header: 'Date',
+      //   accessor: 'bill_date',
+      //   Cell: ({ value }) => formatDate(value),
+      // }, 
       {
         Header: 'Date',
-        accessor: 'date',
-        Cell: ({ value }) => formatDate(value),
+        accessor: 'bill_date',
+        Cell: ({ value }) => {
+          console.log('Date column value (bill_date):', value); // 👈 ADD THIS
+          return formatDate(value);
+        },
       },
       {
         Header: 'Mobile Number',
@@ -644,7 +652,7 @@ const RepairsTable = () => {
         <Modal.Header closeButton>
           <Modal.Title>Purchase Details</Modal.Title>
         </Modal.Header>
-        <Modal.Body style={{ fontSize:'13px' }}>
+        <Modal.Body style={{ fontSize: '13px' }}>
           {purchaseDetails && (
             <>
               <h5>Customer Info</h5>

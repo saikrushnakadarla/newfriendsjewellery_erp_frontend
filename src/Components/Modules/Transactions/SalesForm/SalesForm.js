@@ -25,6 +25,7 @@ const SalesForm = () => {
   const [customers, setCustomers] = useState([]);
   const [metal, setMetal] = useState("");
 
+
   const [oldSalesData, setOldSalesData] = useState(
     JSON.parse(localStorage.getItem("oldSalesData")) || [],
   );
@@ -1462,16 +1463,16 @@ const SalesForm = () => {
   const oldItemsAmount = location.state?.old_exchange_amt
     ? parseFloat(location.state.old_exchange_amt)
     : oldSalesData.reduce(
-        (sum, item) => sum + parseFloat(item.total_amount || 0),
-        0,
-      );
+      (sum, item) => sum + parseFloat(item.total_amount || 0),
+      0,
+    );
 
   const schemeAmount = location.state?.scheme_amt
     ? parseFloat(location.state.scheme_amt)
     : schemeSalesData.reduce(
-        (sum, item) => sum + parseFloat(item.paid_amount || 0),
-        0,
-      );
+      (sum, item) => sum + parseFloat(item.paid_amount || 0),
+      0,
+    );
 
   const [selectedRows, setSelectedRows] = useState([]);
   const [isAllSelected, setIsAllSelected] = useState(false);
@@ -1889,13 +1890,13 @@ const SalesForm = () => {
   // const netPayAmount = netPayableAmount;
 
   const netPayableAmount = isManualNetMode
-  ? manualNetPayAmount
-  : Math.max(
+    ? manualNetPayAmount
+    : Math.max(
       0,
       netAmount - (schemeAmount + salesAmountToPass + selectedAdvanceReceiptAmount)
     );
 
-const netPayAmount = netPayableAmount;
+  const netPayAmount = netPayableAmount;
 
   const [paymentDetails, setPaymentDetails] = useState({
     cash_amount: location.state?.cash_amount || "",
@@ -2159,12 +2160,6 @@ const netPayAmount = netPayableAmount;
         return matchedTag !== undefined;
       });
 
-      // Optional: re-enable if needed
-      // if (soldItem) {
-      //   alert(`Item with code "${soldItem.code}" is already sold out.`);
-      //   return;
-      // }
-
       // Handle invoice number
       const allItemsAreNew = repairDetails.every((item) => item.id === "");
       let updatedFormData = { ...formData };
@@ -2226,6 +2221,78 @@ const netPayAmount = netPayableAmount;
         dataToSave,
       );
 
+      // After successful save, create ledger entries
+      try {
+        // Calculate amounts for ledger
+        // const salesAmount = totalAmount || 0;
+        // const cgstAmount = taxAmount / 2 || 0;
+        // const sgstAmount = taxAmount / 2 || 0;
+        // const finalTotal = netAmount || 0; // Total including GST
+
+        // console.log('Ledger Amounts:', {
+        //   salesAmount: salesAmount,
+        //   cgstAmount: cgstAmount,
+        //   sgstAmount: sgstAmount,
+        //   finalTotal: finalTotal,
+        //   customer_id: updatedFormData.customer_id,
+        //   customer_name: updatedFormData.account_name,
+        //   invoice_number: updatedFormData.invoice_number,
+        //   transaction_date: updatedFormData.date || new Date().toISOString().split('T')[0]
+        // }); 
+
+
+        const salesAmount = totalAmount || 0;
+        const finalTotal = netAmount || 0; // Total including GST
+
+        // Determine if inter-state (IGST) or intra-state (CGST+SGST)
+        const isInterState =
+          String(updatedFormData.state_code || "").trim() !==
+          String(company?.state_code || "").trim();
+
+        const cgstAmount = isInterState ? 0 : (taxAmount / 2 || 0);
+        const sgstAmount = isInterState ? 0 : (taxAmount / 2 || 0);
+        const igstAmount = isInterState ? (taxAmount || 0) : 0;
+
+        console.log('Ledger Amounts:', {
+          salesAmount: salesAmount,
+          cgstAmount: cgstAmount,
+          sgstAmount: sgstAmount,
+          igstAmount: igstAmount,
+          isInterState: isInterState,
+          finalTotal: finalTotal,
+          customer_id: updatedFormData.customer_id,
+          customer_name: updatedFormData.account_name,
+          invoice_number: updatedFormData.invoice_number,
+          transaction_date: updatedFormData.date || new Date().toISOString().split('T')[0]
+        });
+
+        // Create ledger entries via API call
+        const ledgerData = {
+          customer_id: updatedFormData.customer_id,
+          customer_name: updatedFormData.account_name,
+          invoice_number: updatedFormData.invoice_number,
+          transaction_date: updatedFormData.date || new Date().toISOString().split('T')[0],
+          sales_amount: salesAmount,      // Sales amount (excluding GST)
+          cgst_amount: cgstAmount,        // CGST amount (0 if inter-state)
+          sgst_amount: sgstAmount,        // SGST amount (0 if inter-state)
+          igst_amount: igstAmount,        // IGST amount (0 if intra-state)
+          total_amount: finalTotal,       // Total amount (including GST)
+          net_wt: 0,
+          gross_wt: 0
+        };
+
+        // Call the ledger API
+        const ledgerResponse = await axios.post(`${baseURL}/ledger/sales`, ledgerData);
+
+        console.log('Ledger entries created successfully:', ledgerResponse.data);
+        console.log('Ledger entries created for invoice:', updatedFormData.invoice_number);
+      } catch (ledgerError) {
+        console.error("Error creating ledger entries:", ledgerError);
+        console.error("Error details:", ledgerError.response?.data || ledgerError.message);
+        // Show warning but don't block the main flow
+        alert("Warning: Sales saved but ledger entries could not be created. Please check the ledger manually.");
+      }
+
       // After saving repair details, update the advance receipts with the invoice number
       if (
         selectedAdvanceReceiptAmount > 0 &&
@@ -2243,7 +2310,6 @@ const netPayAmount = netPayableAmount;
           console.log("Advance receipts updated successfully");
         } catch (updateError) {
           console.error("Error updating advance receipts:", updateError);
-          // Optionally show warning but don't block the main flow
           alert(
             "Warning: Advance receipts could not be updated, but invoice was saved.",
           );
@@ -2318,7 +2384,7 @@ const netPayAmount = netPayableAmount;
       await handleCheckout();
     } catch (error) {
       console.error("Error saving data:", error);
-      alert("Error saving data");
+      alert("Error saving data: " + (error.response?.data?.message || error.message));
     }
   };
   const handleSavePDFToServer = async (pdfBlob, invoiceNumber) => {
@@ -2607,6 +2673,9 @@ const netPayAmount = netPayableAmount;
                 onAdvanceAmountChange={setSelectedAdvanceReceiptAmount}
                 selectedAdvanceReceiptAmount={selectedAdvanceReceiptAmount}
                 onReceiptIdsChange={setSelectedReceiptIds}
+              // onAdvanceAmountChange={setSelectedAdvanceReceiptAmount}
+              // selectedAdvanceReceiptAmount={selectedAdvanceReceiptAmount}
+              // onReceiptIdsChange={setSelectedReceiptIds}
               />
             </div>
             <div className="sales-form-fourth">

@@ -362,7 +362,7 @@ const TaxINVoiceReceipt = ({
                                 makingCharges: totals.makingCharges + Number(item.making_charges || 0),
                                 stonePrice: totals.stonePrice + Number(item.stone_price || 0),
                                 rateAmount: totals.rateAmount + Number(item.rate_amt || 0),
-                                hmCharges : totals.hmCharges + Number(item.hm_charges || 0),
+                                hmCharges: totals.hmCharges + Number(item.hm_charges || 0),
                         };
                 },
                 {
@@ -374,67 +374,67 @@ const TaxINVoiceReceipt = ({
                         makingCharges: 0,
                         stonePrice: 0,
                         rateAmount: 0,
-                        hmCharges:0,
+                        hmCharges: 0,
                 }
-        ); 
+        );
 
         // Add this function before your component
-const numberToIndianWords = (num) => {
-    if (num === 0) return "Zero";
-    
-    const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
-        'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
-    const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-    
-    const convertToWords = (n) => {
-        if (n < 20) return ones[n];
-        if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 !== 0 ? ' ' + ones[n % 10] : '');
-        if (n < 1000) return ones[Math.floor(n / 100)] + ' Hundred' + (n % 100 !== 0 ? ' ' + convertToWords(n % 100) : '');
-        return '';
-    };
-    
-    const numStr = num.toString();
-    const length = numStr.length;
-    
-    // Handle up to crores (7 digits) and beyond
-    if (length <= 3) {
-        return convertToWords(num);
-    }
-    
-    let result = '';
-    let remaining = num;
-    
-    // Handle crores (1 crore = 10,000,000)
-    if (remaining >= 10000000) {
-        const crores = Math.floor(remaining / 10000000);
-        result += convertToWords(crores) + ' Crore';
-        remaining = remaining % 10000000;
-        if (remaining > 0) result += ' ';
-    }
-    
-    // Handle lakhs (1 lakh = 100,000)
-    if (remaining >= 100000) {
-        const lakhs = Math.floor(remaining / 100000);
-        result += convertToWords(lakhs) + ' Lakh';
-        remaining = remaining % 100000;
-        if (remaining > 0) result += ' ';
-    }
-    
-    // Handle thousands
-    if (remaining >= 1000) {
-        const thousands = Math.floor(remaining / 1000);
-        result += convertToWords(thousands) + ' Thousand';
-        remaining = remaining % 1000;
-        if (remaining > 0) result += ' ';
-    }
-    
-    // Handle remaining (hundreds and below)
-    if (remaining > 0) {
-        result += convertToWords(remaining);
-    }
-    
-    return result;
-};
+        const numberToIndianWords = (num) => {
+                if (num === 0) return "Zero";
+
+                const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+                        'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+                const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+                const convertToWords = (n) => {
+                        if (n < 20) return ones[n];
+                        if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 !== 0 ? ' ' + ones[n % 10] : '');
+                        if (n < 1000) return ones[Math.floor(n / 100)] + ' Hundred' + (n % 100 !== 0 ? ' ' + convertToWords(n % 100) : '');
+                        return '';
+                };
+
+                const numStr = num.toString();
+                const length = numStr.length;
+
+                // Handle up to crores (7 digits) and beyond
+                if (length <= 3) {
+                        return convertToWords(num);
+                }
+
+                let result = '';
+                let remaining = num;
+
+                // Handle crores (1 crore = 10,000,000)
+                if (remaining >= 10000000) {
+                        const crores = Math.floor(remaining / 10000000);
+                        result += convertToWords(crores) + ' Crore';
+                        remaining = remaining % 10000000;
+                        if (remaining > 0) result += ' ';
+                }
+
+                // Handle lakhs (1 lakh = 100,000)
+                if (remaining >= 100000) {
+                        const lakhs = Math.floor(remaining / 100000);
+                        result += convertToWords(lakhs) + ' Lakh';
+                        remaining = remaining % 100000;
+                        if (remaining > 0) result += ' ';
+                }
+
+                // Handle thousands
+                if (remaining >= 1000) {
+                        const thousands = Math.floor(remaining / 1000);
+                        result += convertToWords(thousands) + ' Thousand';
+                        remaining = remaining % 1000;
+                        if (remaining > 0) result += ' ';
+                }
+
+                // Handle remaining (hundreds and below)
+                if (remaining > 0) {
+                        result += convertToWords(remaining);
+                }
+
+                return result;
+        };
 
         // Convert the value into words
         // const netBillValueInWords = toWords(netPayableAmount).replace(/(^\w|\s\w)/g, (m) => m.toUpperCase()); 
@@ -798,7 +798,7 @@ const numberToIndianWords = (num) => {
                                                                                 <Text>Bank A/C Name:</Text>
                                                                                 <Text>{company?.bank_name || ""}</Text>
                                                                         </View>
-                                                                         <View style={styles.summaryItem}>
+                                                                        <View style={styles.summaryItem}>
                                                                                 <Text>IFSC Code:</Text>
                                                                                 <Text>{company?.ifsc_code || ""}</Text>
                                                                         </View>
@@ -826,19 +826,43 @@ const numberToIndianWords = (num) => {
                                                                                 <Text>GST Value:</Text>
                                                                                 <Text>{taxableAmount.toFixed(2)}</Text>
                                                                         </View>
-                                                                        <View style={styles.summaryItem}>
+                                                                        {/* <View style={styles.summaryItem}>
                                                                                 <Text>CGST @1.50%:</Text>
                                                                                 <Text>{(taxAmount / 2).toFixed(2)}</Text>
                                                                         </View>
                                                                         <View style={styles.summaryItem}>
                                                                                 <Text>SGST @1.50%:</Text>
                                                                                 <Text>{(taxAmount / 2).toFixed(2)}</Text>
-                                                                        </View>
+                                                                        </View> */}
+                                                                        {/* Compare customer state code with company state code */}
+                                                                        {(() => {
+                                                                                const isInterState =
+                                                                                        String(formData?.state_code || "").trim() !==
+                                                                                        String(company?.state_code || "").trim();
+
+                                                                                return isInterState ? (
+                                                                                        <View style={styles.summaryItem}>
+                                                                                                <Text>IGST @3.00%:</Text>
+                                                                                                <Text>{Number(taxAmount || 0).toFixed(2)}</Text>
+                                                                                        </View>
+                                                                                ) : (
+                                                                                        <>
+                                                                                                <View style={styles.summaryItem}>
+                                                                                                        <Text>CGST @1.50%:</Text>
+                                                                                                        <Text>{(taxAmount / 2).toFixed(2)}</Text>
+                                                                                                </View>
+                                                                                                <View style={styles.summaryItem}>
+                                                                                                        <Text>SGST @1.50%:</Text>
+                                                                                                        <Text>{(taxAmount / 2).toFixed(2)}</Text>
+                                                                                                </View>
+                                                                                        </>
+                                                                                );
+                                                                        })()}
                                                                         <View style={styles.summaryItem}>
                                                                                 <Text>Net Bill Value:</Text>
                                                                                 <Text>{netAmount.toFixed(2)}</Text>
                                                                         </View>
-                                                                        
+
                                                                         <View style={styles.summaryItem}>
                                                                                 <Text>(-) SCHEME:</Text>
                                                                                 <Text>{schemeAmount.toFixed(2)}</Text>

@@ -402,6 +402,36 @@ function Navbar() {
                 className={isActive("/orderstable") || isActive("/orders")}
               >
                 Orders
+              </Link> 
+
+                <Link
+                to="/ledger"
+                onClick={handleItemClick}
+                className={isActive("/ledger") || isActive("/ledger")}
+              >
+                Ledger
+              </Link> 
+
+                <Link
+                to="/profit-loss"
+                onClick={handleItemClick}
+                className={isActive("/profit-loss") || isActive("/profit-loss")}
+              >
+                Profit & Loss
+              </Link> 
+                <Link
+                to="/balance-sheet"
+                onClick={handleItemClick}
+                className={isActive("/balance-sheet") || isActive("/balance-sheet")}
+              >
+                Balance Sheet
+              </Link> 
+                <Link
+                to="/trial-balance"
+                onClick={handleItemClick}
+                className={isActive("/trial-balance") || isActive("/trial-balance")}
+              >
+               Trial Balance
               </Link>
               <Link
                 to="/urdpurchasetable"
@@ -502,6 +532,13 @@ function Navbar() {
                 className={isActive("/itemsales")}
               >
                 Item Sale Report
+              </Link> 
+               <Link
+                to="/weightcategory"
+                onClick={handleItemClick}
+                className={isActive("/weightcategory")}
+              >
+                Category By Weight
               </Link>
             </div>
           )}

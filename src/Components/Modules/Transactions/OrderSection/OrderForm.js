@@ -734,7 +734,7 @@ const SalesForm = () => {
       const existingDetails = JSON.parse(localStorage.getItem('orderDetails')) || [];
 
       if (existingDetails.length > 0) {
-        // navigate("/orderstable");
+        navigate("/orderstable");
         // navigate(-1); 
 
       }

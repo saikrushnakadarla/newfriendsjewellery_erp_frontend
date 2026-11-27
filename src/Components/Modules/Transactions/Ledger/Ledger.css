@@ -1,0 +1,341 @@
+/* Ledger Page Styles */
+.ledger-page {
+  padding: 20px;
+  background-color: #f8f9fa;
+  min-height: 100vh;
+}
+
+.ledger-container {
+  max-width: 1400px;
+  margin: 0 auto;
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  padding: 25px; 
+  margin-top: 70px;
+}
+
+/* Header */
+.ledger-header-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 25px;
+  flex-wrap: wrap;
+  gap: 15px;
+  border-bottom: 2px solid #a36e29;
+  padding-bottom: 15px;
+}
+
+.ledger-header-main h2 {
+  margin: 0;
+  color: #a36e29;
+  font-size: 26px;
+}
+
+.view-selector {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.view-selector label {
+  font-weight: 600;
+  color: #333;
+  font-size: 14px;
+}
+
+.view-select {
+  padding: 10px 20px;
+  border: 2px solid #a36e29;
+  border-radius: 8px;
+  font-size: 14px;
+  background-color: white;
+  cursor: pointer;
+  min-width: 180px;
+  font-weight: 500;
+  color: #333;
+  transition: all 0.3s;
+}
+
+.view-select:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(163, 110, 41, 0.2);
+}
+
+.view-select:hover {
+  border-color: #8a5c22;
+}
+
+/* Summary Cards */
+.summary-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 15px;
+  margin-bottom: 25px;
+}
+
+.summary-card {
+  background: #f8f9fa;
+  padding: 15px 20px;
+  border-radius: 8px;
+  border: 1px solid #e0e0e0;
+}
+
+.summary-card label {
+  display: block;
+  font-size: 12px;
+  color: #888;
+  text-transform: uppercase;
+  font-weight: 600;
+  margin-bottom: 5px;
+  letter-spacing: 0.5px;
+}
+
+.summary-card span {
+  font-size: 20px;
+  font-weight: 700;
+  color: #333;
+}
+
+.summary-card.highlight {
+  background-color: #a36e29;
+  border-color: #a36e29;
+}
+
+.summary-card.highlight label {
+  color: rgba(255,255,255,0.8);
+}
+
+.summary-card.highlight span {
+  color: white;
+}
+
+/* Ledger Table */
+.ledger-table-wrapper {
+  overflow-x: auto;
+  margin-top: 10px;
+}
+
+.ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  background: white;
+}
+
+.ledger-table thead th {
+  background-color: #2c3e50;
+  color: white;
+  padding: 12px 15px;
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.ledger-table tbody td {
+  padding: 10px 15px;
+  border-bottom: 1px solid #f0f0f0;
+  vertical-align: middle;
+}
+
+.ledger-table tbody tr:hover {
+  background-color: #f8f9fa;
+}
+
+.ledger-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Row Styles */
+.entry-debit-row {
+  border-left: 3px solid #dc3545;
+}
+
+.entry-credit-row {
+  border-left: 3px solid #28a745;
+}
+
+/* Invoice Number */
+.invoice-number-cell {
+  font-weight: 600;
+  color: #a36e29;
+  font-size: 13px;
+}
+
+/* Account Name */
+.account-name {
+  font-weight: 500;
+  color: #333;
+}
+
+.customer-tag {
+  font-size: 11px;
+  color: #6c757d;
+  margin-left: 5px;
+  font-weight: 400;
+}
+
+/* DC Badge */
+.dc-badge {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 12px;
+  min-width: 30px;
+  text-align: center;
+}
+
+.dc-debit {
+  background-color: #dc3545;
+  color: white;
+}
+
+.dc-credit {
+  background-color: #28a745;
+  color: white;
+}
+
+/* Amount Colors */
+.debit-amount {
+  color: #dc3545;
+  font-weight: 600;
+}
+
+.credit-amount {
+  color: #28a745;
+  font-weight: 600;
+}
+
+.amount-cell {
+  font-weight: 500;
+}
+
+.balance-debit {
+  color: #dc3545;
+  font-weight: 600;
+}
+
+.balance-credit {
+  color: #28a745;
+  font-weight: 600;
+}
+
+.balance-zero {
+  color: #6c757d;
+  font-weight: 600;
+}
+
+/* Loading and Error States */
+.loading-spinner {
+  text-align: center;
+  padding: 60px;
+  color: #6c757d;
+  font-size: 16px;
+}
+
+.loading-spinner::after {
+  content: '';
+  display: inline-block;
+  width: 30px;
+  height: 30px;
+  border: 3px solid #f3f3f3;
+  border-top: 3px solid #a36e29;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-left: 10px;
+  vertical-align: middle;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.error-message {
+  background-color: #f8d7da;
+  color: #721c24;
+  padding: 15px 20px;
+  border-radius: 8px;
+  text-align: center;
+  margin: 20px 0;
+  border: 1px solid #f5c6cb;
+}
+
+.no-data {
+  text-align: center;
+  color: #6c757d;
+  padding: 60px;
+  font-size: 16px;
+  background: #f8f9fa;
+  border-radius: 8px;
+  border: 1px dashed #dee2e6;
+}
+
+/* Responsive */
+@media (max-width: 1024px) {
+  .summary-cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  
+  .ledger-table {
+    font-size: 13px;
+  }
+  
+  .ledger-table thead th,
+  .ledger-table tbody td {
+    padding: 8px 10px;
+  }
+}
+
+@media (max-width: 768px) {
+  .ledger-header-main {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  
+  .view-selector {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  
+  .view-select {
+    width: 100%;
+  }
+  
+  .summary-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+  
+  .ledger-table {
+    font-size: 12px;
+  }
+  
+  .ledger-table thead th,
+  .ledger-table tbody td {
+    padding: 6px 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .ledger-container {
+    padding: 10px;
+  }
+  
+  .summary-cards {
+    grid-template-columns: 1fr;
+  }
+  
+  .ledger-table {
+    font-size: 11px;
+  }
+  
+  .ledger-table thead th,
+  .ledger-table tbody td {
+    padding: 4px 6px;
+  }
+}

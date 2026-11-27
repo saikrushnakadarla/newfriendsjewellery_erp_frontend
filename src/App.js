@@ -74,6 +74,11 @@ import Festoffers from './Components/Modules/Masters/FestivalOffers/FestOffers';
 import Festofferstable from './Components/Modules/Masters/FestivalOffers/FestOffersTable';
 import ItemSales from './Components/Modules/Reports/ItemSale/ItemSale';
 import StockReport from "./Components/Modules/Reports/StockReport/StockReport";
+import Ledger from "./Components/Modules/Transactions/Ledger/Ledger";
+import ProfitAndLoss from "./Components/Modules/Transactions/Ledger/ProfitAndLoss";
+import BalanceSheet from "./Components/Modules/Transactions/Ledger/BalanceSheet";
+import TrialBalance from "./Components/Modules/Transactions/Ledger/TrialBalance";
+import Categorybyweight from "./Components/Modules/Reports/Categorybyweight/Categorybyweight";
 
 function App() {
   const location = useLocation();
@@ -167,7 +172,15 @@ function App() {
           <Route path="/purchase-payment" element={<PurchasePayment />} />
           <Route path="/ratecuts" element={<RateCuts />} />
           <Route path="/itemsales" element={<ItemSales />} />
-          <Route path="/stockReport" element={<StockReport />} />
+          <Route path="/stockReport" element={<StockReport />} />  
+
+          <Route path="/profit-loss" element={<ProfitAndLoss />} />
+<Route path="/balance-sheet" element={<BalanceSheet />} />
+<Route path="/trial-balance" element={<TrialBalance />} />
+
+          <Route path="/ledger" element={<Ledger />} /> 
+
+          <Route path="/weightcategory" element={<Categorybyweight />} />
         </Routes>
       </AuthProvider>
     </>

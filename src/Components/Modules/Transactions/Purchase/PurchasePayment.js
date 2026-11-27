@@ -291,43 +291,98 @@ const RepairForm = () => {
     }, [formData.invoice, formData.category, formData.rate_cut_id, rateCuts, receivedData]);
 
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+const handleSubmit = async (e) => {
+  e.preventDefault();
 
-        console.log("Submitting Data:", formData); // Log the form data before sending
+  console.log("Submitting Data:", formData);
 
-        try {
-            const response = await axios.post("http://localhost:5001/purchasePayments", formData);
-            alert("Purchase Payment Added Successfully!");
-            console.log(response.data);
+  // Validate required fields
+  if (!formData.account_name) {
+    alert("Please select an Account Name");
+    return;
+  }
+  if (!formData.invoice) {
+    alert("Please select an Invoice");
+    return;
+  }
+  if (!formData.paid_amt || parseFloat(formData.paid_amt) <= 0) {
+    alert("Please enter a valid Payment Amount");
+    return;
+  }
 
-            setFormData({
-                date: new Date().toISOString().split("T")[0],
-                mode: "Cash",
-                cheque_number: "",
-                payment_no: "",
-                account_name: "",
-                invoice: "",
-                category: "",
-                rate_cut: "",
-                total_wt: "",
-                paid_wt: "",
-                bal_wt: "",
-                total_amt: "",
-                paid_amt: "",
-                bal_amt: "",
-                remarks: "",
-                rate_cut_id: "",
-                paid_by: "",
-            });
+  try {
+    // First, save the payment
+    const response = await axios.post(`${baseURL}/purchasePayments`, formData);
+    console.log("Payment saved successfully:", response.data);
 
-            navigate("/purchasetable");
-        } catch (error) {
-            console.error("Error submitting data:", error);
-            console.error("Response Data:", error.response?.data); // Log backend error message
-            alert(`Error: ${error.response?.data?.message || "Failed to add purchase payment."}`);
-        }
-    };
+    // After successful payment save, create ledger entries
+    try {
+      // Get account_id from account_details based on account_name
+      const accountDetailsResponse = await axios.get(`${baseURL}/get/account-details`);
+      const accountDetails = accountDetailsResponse.data;
+      
+      const matchedAccount = accountDetails.find(
+        acc => acc.account_name.toUpperCase() === formData.account_name.toUpperCase()
+      );
+
+      if (!matchedAccount) {
+        console.warn("Account not found in account_details for:", formData.account_name);
+        alert("Warning: Payment saved but account not found in ledger. Please check.");
+      } else {
+        // Prepare ledger data
+        const ledgerData = {
+          account_id: matchedAccount.account_id,
+          account_name: matchedAccount.account_name,
+          invoice_number: formData.invoice,
+          transaction_date: formData.date,
+          payment_amount: parseFloat(formData.paid_amt) || 0,
+          payment_mode: formData.mode || 'Cash',
+          reference_number: formData.cheque_number || '',
+          transaction_type: 'Payment'
+        };
+
+        console.log("Ledger Data for Payment:", ledgerData);
+
+        // Call the ledger API
+        await axios.post(`${baseURL}/ledger/payment`, ledgerData);
+        console.log('Ledger entries created for payment invoice:', formData.invoice);
+      }
+    } catch (ledgerError) {
+      console.error("Error creating ledger entries:", ledgerError);
+      console.error("Error details:", ledgerError.response?.data || ledgerError.message);
+      alert("Warning: Payment saved but ledger entries could not be created. Please check the ledger manually.");
+    }
+
+    alert("Purchase Payment Added Successfully!");
+
+    // Reset form
+    setFormData({
+      date: new Date().toISOString().split("T")[0],
+      mode: "Cash",
+      cheque_number: "",
+      payment_no: "",
+      account_name: "",
+      invoice: "",
+      category: "",
+      rate_cut: "",
+      total_wt: "",
+      paid_wt: "",
+      bal_wt: "",
+      total_amt: "",
+      paid_amt: "",
+      bal_amt: "",
+      remarks: "",
+      rate_cut_id: "",
+      paid_by: "",
+    });
+
+    navigate("/purchasetable");
+  } catch (error) {
+    console.error("Error submitting data:", error);
+    console.error("Response Data:", error.response?.data);
+    alert(`Error: ${error.response?.data?.message || "Failed to add purchase payment."}`);
+  }
+};
 
 
     const handleBack = () => {
