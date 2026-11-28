@@ -69,6 +69,7 @@ const RepairForm = () => {
   const [customers, setCustomers] = useState([]);
   const [metalTypes, setMetalTypes] = useState([]);
   const [purityData, setPurityData] = useState([]);
+  const [products, setProducts] = useState([]); // Products list (used for the Category dropdown)
   const [image, setImage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [filteredPurity, setFilteredPurity] = useState([]);
@@ -100,6 +101,42 @@ const RepairForm = () => {
 
     fetchData();
   }, []);
+
+  // Fetch Categories (same source as the Sales form: /get/products)
+  useEffect(() => {
+    const fetchProducts = async () => {
+      try {
+        const response = await fetch(`${baseURL}/get/products`);
+        if (!response.ok) {
+          throw new Error("Failed to fetch products");
+        }
+        const result = await response.json();
+        setProducts(result);
+      } catch (error) {
+        console.error("Error fetching categories:", error);
+      }
+    };
+
+    fetchProducts();
+  }, []);
+
+  // Unique category names for the Category dropdown
+  const categoryOptions = (() => {
+    const names = [
+      ...new Set(
+        products
+          .map((product) => (product.product_name || "").trim())
+          .filter((name) => name !== "")
+      ),
+    ].sort((a, b) => a.localeCompare(b));
+
+    // Keep the saved category visible when editing, even if it is not in the list
+    if (formData.category && !names.includes(formData.category)) {
+      names.unshift(formData.category);
+    }
+
+    return names.map((name) => ({ value: name, label: name }));
+  })();
 
   // Fetch Purity Data when Metal Type changes
   useEffect(() => {
@@ -646,7 +683,15 @@ const RepairForm = () => {
                 <h4>Repair Item Details</h4>
                 <Row>
                   <Col xs={12} md={3}>
-                    <InputField label="Category" name="category" value={formData.category} onChange={handleChange} />
+                    {/* Category is now a dropdown fetched from /get/products */}
+                    <InputField
+                      label="Category"
+                      name="category"
+                      type="select"
+                      value={formData.category || ""}
+                      onChange={handleChange}
+                      options={categoryOptions}
+                    />
                   </Col>
                   <Col xs={12} md={2}>
                     <InputField label="Sub Category" name="sub_category" value={formData.sub_category} onChange={handleChange} />

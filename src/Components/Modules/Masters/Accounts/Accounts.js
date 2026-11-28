@@ -76,15 +76,25 @@ const RepairForm = () => {
   useEffect(() => {
     const fetchAccountGroups = async () => {
       try {
-        const response = await fetch(`${baseURL}/accountsgroup`);
+        // Account groups are now taken from the account_group field of account-details
+        const response = await fetch(`${baseURL}/get/account-details`);
         if (!response.ok) {
           throw new Error("Failed to fetch account groups");
         }
         const data = await response.json();
-        // Assuming the API returns an array of objects with `AccountsGroupName`
-        const formattedOptions = data.map(group => ({
-          value: group.AccountsGroupName,
-          label: group.AccountsGroupName,
+
+        // Unique, non-empty account_group values, sorted A-Z
+        const uniqueGroups = [
+          ...new Set(
+            data
+              .map((item) => (item.account_group || "").trim())
+              .filter((group) => group !== "")
+          ),
+        ].sort((a, b) => a.localeCompare(b));
+
+        const formattedOptions = uniqueGroups.map((group) => ({
+          value: group,
+          label: group,
         }));
         setAccountGroups(formattedOptions);
       } catch (error) {
@@ -215,8 +225,25 @@ const RepairForm = () => {
       return;
     }
   
+    // Fields that must not be posted back from this form:
+    // - images     : handled by the backend (existing images are kept automatically)
+    // - created_at : the backend keeps the original value on edit / uses NOW() on insert
+    // - account_id : primary key (comes from the URL)
+    // eslint-disable-next-line no-unused-vars
+    const { images, created_at, account_id, ...formFields } = formData;
+
+    // Empty number / enum fields must go as NULL (an empty string is not valid for DECIMAL columns)
+    const emptyToNull = (value) => (value === "" || value === undefined ? null : value);
+
+    // Send ALL form fields (previously only 6 fields were sent, so everything else was saved as NULL)
     const sanitizedFormData = {
+      ...formFields,
       account_name: formData.account_name || "",
+      print_name: formData.print_name || formData.account_name || "",
+      account_group: formData.account_group || "",
+      op_bal: emptyToNull(formData.op_bal),
+      metal_balance: emptyToNull(formData.metal_balance),
+      dr_cr: emptyToNull(formData.dr_cr),
       mobile: formData.mobile || "",
       aadhar_card: formData.aadhar_card || "",
       pan_card: formData.pan_card || "",
@@ -306,7 +333,7 @@ const RepairForm = () => {
                 type="select"
                 value={formData.account_group}
                 onChange={handleChange}
-                options={accountGroups} // Dynamic options
+                options={accountGroups} // Dynamic options (from account_group in account-details)
               />
             </Col>
             <Col xs={12} md={2}>

@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import InputField from '../../../Pages/InputField/InputField';
@@ -7,12 +6,18 @@ import axios from "axios";
 import { Row, Col } from 'react-bootstrap';
 import baseURL from '../../../../Url/NodeBaseURL';
 
+// Today's date as YYYY-MM-DD (local time)
+const getToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 function Customer_Master() {
   const location = useLocation();
   const [formData, setFormData] = useState({
     account_name: '',
     print_name: '',
+    created_at: getToday(), // Date field (defaults to today for new workers)
     account_group: 'Employee Compensation',
     address1: '',
     address2: '',
@@ -80,6 +85,7 @@ function Customer_Master() {
               ...result,
               birthday: parseDate(result.birthday),
               anniversary: parseDate(result.anniversary),
+              created_at: parseDate(result.created_at),
             });
           }
         } catch (error) {
@@ -300,7 +306,7 @@ function Customer_Master() {
         <form className="customer-master-form" onSubmit={handleSubmit}>
           {/* Row 1 */}
           <Row>
-            <Col md={4}>
+            <Col md={3}>
               <InputField
                 label="Worker Name:"
                 name="account_name"
@@ -310,13 +316,23 @@ function Customer_Master() {
                 autoFocus
               />
             </Col>
-            <Col md={4}>
+            <Col md={3}>
               <InputField
                 label="Print Name:"
                 name="print_name"
                 value={formData.print_name}
                 onChange={handleChange}
                 required
+              />
+            </Col>
+            {/* NEW: Date field (stored in created_at) */}
+            <Col md={2}>
+              <InputField
+                label="Date:"
+                name="created_at"
+                type="date"
+                value={formData.created_at}
+                onChange={handleChange}
               />
             </Col>
             {/* <Col md={4}>
