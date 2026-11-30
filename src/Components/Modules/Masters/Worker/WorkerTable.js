@@ -7,6 +7,17 @@ import { Button, Row, Col, Modal } from 'react-bootstrap';
 
 import baseURL from '../../../../Url/NodeBaseURL';
 
+// Utility function to format date to dd/mm/yyyy
+const formatDate = (date) => {
+  if (!date) return '';
+  const d = new Date(date);
+  if (isNaN(d.getTime())) return '';
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0'); // Month is 0-based
+  const year = d.getFullYear();
+  return `${day}/${month}/${year}`;
+};
+
 const WorkerTable = () => {
   const navigate = useNavigate();
   const [data, setData] = useState([]); // State to store table data
@@ -14,109 +25,20 @@ const WorkerTable = () => {
   const [showModal, setShowModal] = useState(false); // State to show modal
   const [modalData, setModalData] = useState(null); // State to store data for the modal
 
-  const columns = React.useMemo(
-    () => [
-      {
-        Header: 'Sr. No.',
-        Cell: ({ row }) => row.index + 1, // Generate a sequential number based on the row index
-      },
-      {
-        Header: 'Trade Name',
-        accessor: 'account_name',
-      },
-      {
-        Header: 'Print Name',
-        accessor: 'print_name',
-      },
-      {
-        Header: 'Account Group',
-        accessor: 'account_group',
-      },
-      {
-        Header: 'Mobile',
-        accessor: 'mobile',
-      },
-      {
-        Header: 'Email',
-        accessor: 'email',
-      },
-      {
-        Header: 'Action',
-        Cell: ({ row }) => (
-          <div >
-            <FaEye
-              style={{ cursor: 'pointer', marginLeft: '10px', color: 'green' }}
-              onClick={() => handleView(row.original)}
-            />            
-            <FaEdit
-              style={{ cursor: 'pointer', marginLeft: '10px', color: 'blue', }}
-              onClick={() => handleEdit(row.original.account_id)}
-            />            
-            <FaTrash
-              style={{ cursor: 'pointer', marginLeft: '10px', color: 'red', }}
-              onClick={() => handleDelete(row.original.account_id)}
-            />            
-          </div>
-        ),
-      },
-    ],
-    []
-  );
-
-  // Utility function to format date to dd/mm/yyyy
-  const formatDate = (date) => {
-    if (!date) return '';
-    const d = new Date(date);
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0'); // Month is 0-based
-    const year = d.getFullYear();
-    return `${day}/${month}/${year}`;
-  };
-
-  // Fetch data and filter where account_group = "CUSTOMERS"
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const response = await fetch(`${baseURL}/get/account-details`);
-        if (!response.ok) {
-          throw new Error('Failed to fetch data');
-        }
-        const result = await response.json();
-
-        // Filter only customers and format dates
-        const customers = result
-          .filter((item) => item.account_group === 'Employee Compensation')
-          .map((item) => ({
-            ...item,
-            birthday: formatDate(item.birthday),
-            anniversary: formatDate(item.anniversary),
-          }));
-
-        setData(customers);
-        setLoading(false);
-      } catch (error) {
-        console.error('Error fetching data:', error);
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, []);
-
-  // Delete a customer
+  // Delete a worker
   const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this customer?')) {
+    if (window.confirm('Are you sure you want to delete this worker?')) {
       try {
         const response = await fetch(`${baseURL}/delete/account-details/${id}`, {
           method: 'DELETE',
         });
 
         if (response.ok) {
-          alert('Customer deleted successfully!');
-          setData((prevData) => prevData.filter((customer) => customer.account_id !== id));
+          alert('Worker deleted successfully!');
+          setData((prevData) => prevData.filter((worker) => worker.account_id !== id));
         } else {
-          console.error('Failed to delete customer');
-          alert('Failed to delete customer.');
+          console.error('Failed to delete worker');
+          alert('Failed to delete worker.');
         }
       } catch (error) {
         console.error('Error:', error);
@@ -137,8 +59,93 @@ const WorkerTable = () => {
   };
 
   const handleCreate = () => {
-    navigate('/workermaster'); // Navigate to the /customermaster page
+    navigate('/workermaster'); // Navigate to the /workermaster page
   };
+
+  const columns = React.useMemo(
+    () => [
+      {
+        Header: 'Sr. No.',
+        Cell: ({ row }) => row.index + 1, // Generate a sequential number based on the row index
+      },
+      {
+        Header: 'Trade Name',
+        accessor: 'account_name',
+      },
+      {
+        Header: 'Print Name',
+        accessor: 'print_name',
+      },
+      {
+        Header: 'Date',
+        accessor: 'created_at',
+        Cell: ({ value }) => formatDate(value),
+      },
+      {
+        Header: 'Account Group',
+        accessor: 'account_group',
+      },
+      {
+        Header: 'Mobile',
+        accessor: 'mobile',
+      },
+      {
+        Header: 'Email',
+        accessor: 'email',
+      },
+      {
+        Header: 'Action',
+        Cell: ({ row }) => (
+          <div>
+            <FaEye
+              style={{ cursor: 'pointer', marginLeft: '10px', color: 'green' }}
+              onClick={() => handleView(row.original)}
+            />
+            <FaEdit
+              style={{ cursor: 'pointer', marginLeft: '10px', color: 'blue' }}
+              onClick={() => handleEdit(row.original.account_id)}
+            />
+            <FaTrash
+              style={{ cursor: 'pointer', marginLeft: '10px', color: 'red' }}
+              onClick={() => handleDelete(row.original.account_id)}
+            />
+          </div>
+        ),
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  // Fetch data and filter where account_group = "Employee Compensation"
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const response = await fetch(`${baseURL}/get/account-details`);
+        if (!response.ok) {
+          throw new Error('Failed to fetch data');
+        }
+        const result = await response.json();
+
+        // Filter only workers and format dates
+        const workers = result
+          .filter((item) => item.account_group === 'Employee Compensation')
+          .map((item) => ({
+            ...item,
+            birthday: formatDate(item.birthday),
+            anniversary: formatDate(item.anniversary),
+          }));
+
+        setData(workers);
+        setLoading(false);
+      } catch (error) {
+        console.error('Error fetching data:', error);
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, []);
 
   return (
     <div className="main-container">
@@ -175,35 +182,38 @@ const WorkerTable = () => {
                 <Col md={6}><strong>Print Name:</strong> {modalData.print_name}</Col>
               </Row>
               <Row>
+                <Col md={6}><strong>Date:</strong> {formatDate(modalData.created_at)}</Col>
                 <Col md={6}><strong>Account Group:</strong> {modalData.account_group}</Col>
+              </Row>
+              <Row>
                 <Col md={6}><strong>Pincode:</strong> {modalData.pincode}</Col>
-              </Row>
-              <Row>
                 <Col md={6}><strong>State:</strong> {modalData.state}</Col>
+              </Row>
+              <Row>
                 <Col md={6}><strong>State Code:</strong> {modalData.state_code}</Col>
-              </Row>
-              <Row>
                 <Col md={6}><strong>Phone:</strong> {modalData.phone}</Col>
+              </Row>
+              <Row>
                 <Col md={6}><strong>Mobile:</strong> {modalData.mobile}</Col>
-              </Row>
-              <Row>
                 <Col md={6}><strong>Email:</strong> {modalData.email}</Col>
+              </Row>
+              <Row>
                 <Col md={6}><strong>Birthday:</strong> {modalData.birthday}</Col>
-              </Row>
-              <Row>
                 <Col md={6}><strong>Anniversary:</strong> {modalData.anniversary}</Col>
+              </Row>
+              <Row>
                 <Col md={6}><strong>Bank Account No:</strong> {modalData.bank_account_no}</Col>
-              </Row>
-              <Row>
                 <Col md={6}><strong>Bank Name:</strong> {modalData.bank_name}</Col>
+              </Row>
+              <Row>
                 <Col md={6}><strong>IFSC Code:</strong> {modalData.ifsc_code}</Col>
-              </Row>
-              <Row>
                 <Col md={6}><strong>Branch:</strong> {modalData.branch}</Col>
-                <Col md={6}><strong>GSTIN:</strong> {modalData.gst_in}</Col>
               </Row>
               <Row>
+                <Col md={6}><strong>GSTIN:</strong> {modalData.gst_in}</Col>
                 <Col md={6}><strong>Aadhar Card:</strong> {modalData.aadhar_card}</Col>
+              </Row>
+              <Row>
                 <Col md={6}><strong>PAN Card:</strong> {modalData.pan_card}</Col>
               </Row>
             </div>
