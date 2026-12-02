@@ -321,6 +321,16 @@ function Navbar() {
               >
                 Company Info
               </Link>
+              {/* NEW: Add Permission (admin only) */}
+              {userRole === "admin" && (
+                <Link
+                  to="/permission"
+                  onClick={handleItemClick}
+                  className={isActive("/permission")}
+                >
+                  Settings 
+                </Link>
+              )}
             </div>
           )}
         </div>
@@ -402,36 +412,40 @@ function Navbar() {
                 className={isActive("/orderstable") || isActive("/orders")}
               >
                 Orders
-              </Link> 
+              </Link>
 
-                <Link
+              <Link
                 to="/ledger"
                 onClick={handleItemClick}
                 className={isActive("/ledger") || isActive("/ledger")}
               >
                 Ledger
-              </Link> 
+              </Link>
 
-                <Link
+              <Link
                 to="/profit-loss"
                 onClick={handleItemClick}
                 className={isActive("/profit-loss") || isActive("/profit-loss")}
               >
                 Profit & Loss
-              </Link> 
-                <Link
+              </Link>
+              <Link
                 to="/balance-sheet"
                 onClick={handleItemClick}
-                className={isActive("/balance-sheet") || isActive("/balance-sheet")}
+                className={
+                  isActive("/balance-sheet") || isActive("/balance-sheet")
+                }
               >
                 Balance Sheet
-              </Link> 
-                <Link
+              </Link>
+              <Link
                 to="/trial-balance"
                 onClick={handleItemClick}
-                className={isActive("/trial-balance") || isActive("/trial-balance")}
+                className={
+                  isActive("/trial-balance") || isActive("/trial-balance")
+                }
               >
-               Trial Balance
+                Trial Balance
               </Link>
               <Link
                 to="/urdpurchasetable"
@@ -532,8 +546,8 @@ function Navbar() {
                 className={isActive("/itemsales")}
               >
                 Item Sale Report
-              </Link> 
-               <Link
+              </Link>
+              <Link
                 to="/weightcategory"
                 onClick={handleItemClick}
                 className={isActive("/weightcategory")}
@@ -643,6 +657,10 @@ function Navbar() {
             )}
             {location.pathname === "/company_info" && (
               <h1 className="path-heading">COMPANY INFO</h1>
+            )}
+            {/* NEW: Permission heading */}
+            {location.pathname === "/permission" && (
+              <h1 className="path-heading">PERMISSION</h1>
             )}
             {location.pathname === "/stockEntryTable" && (
               <h1 className="path-heading">STOCK</h1>
