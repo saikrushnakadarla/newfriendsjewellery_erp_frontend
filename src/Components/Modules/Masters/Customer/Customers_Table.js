@@ -1,151 +1,169 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import DataTable from '../../../Pages/InputField/TableLayout'; // Import the reusable DataTable component
-import { FaEdit, FaTrash, FaEye } from 'react-icons/fa';
-import { Button, Row, Col, Modal } from 'react-bootstrap';
-import './Customers_Table.css';
+import React, { useEffect, useState, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import DataTable from "../../../Pages/InputField/TableLayout";
+import { FaEdit, FaTrash, FaEye } from "react-icons/fa";
+import { Button, Row, Col, Modal } from "react-bootstrap";
+import "./Customers_Table.css";
 
-import baseURL from '../../../../Url/NodeBaseURL';
+import baseURL from "../../../../Url/NodeBaseURL";
+import usePermission from "../../../../Components/hooks/usePermissions";
 
 // Utility function to format date to dd/mm/yyyy
 const formatDate = (date) => {
-  if (!date) return '';
+  if (!date) return "";
   const d = new Date(date);
-  if (isNaN(d.getTime())) return '';
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = String(d.getMonth() + 1).padStart(2, '0'); // Month is 0-based
+  if (isNaN(d.getTime())) return "";
+  const day = String(d.getDate()).padStart(2, "0");
+  const month = String(d.getMonth() + 1).padStart(2, "0");
   const year = d.getFullYear();
   return `${day}/${month}/${year}`;
 };
 
-const RepairsTable = () => {
+const CustomersTable = () => {
   const navigate = useNavigate();
-  const [data, setData] = useState([]); // State to store table data
-  const [loading, setLoading] = useState(true); // State for loading indicator
-  const [modalData, setModalData] = useState(null); // State to store data for the modal
-  const [showModal, setShowModal] = useState(false); // State to control modal visibility
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [modalData, setModalData] = useState(null);
+  const [showModal, setShowModal] = useState(false);
 
-  // Delete a customer
+  // ---- Role-based permissions for customer master ----
+  const {
+    canView,
+    canCreate,
+    canEdit,
+    canDelete,
+    loading: permissionLoading,
+  } = usePermission("customer_master");
+
+  // ---- Handlers ----
   const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this customer?')) {
-      try {
-        const response = await fetch(`${baseURL}/delete/account-details/${id}`, {
-          method: 'DELETE',
-        });
+    if (!window.confirm("Are you sure you want to delete this customer?")) return;
 
-        if (response.ok) {
-          alert('Customer deleted successfully!');
-          setData((prevData) => prevData.filter((customer) => customer.account_id !== id));
-        } else {
-          console.error('Failed to delete customer');
-          alert('Failed to delete customer.');
-        }
-      } catch (error) {
-        console.error('Error:', error);
-        alert('An error occurred while deleting.');
+    try {
+      const response = await fetch(`${baseURL}/delete/account-details/${id}`, {
+        method: "DELETE",
+      });
+
+      if (response.ok) {
+        alert("Customer deleted successfully!");
+        setData((prev) =>
+          prev.filter((customer) => customer.account_id !== id)
+        );
+      } else {
+        alert("Failed to delete customer.");
       }
+    } catch (error) {
+      console.error("Error:", error);
+      alert("An error occurred while deleting.");
     }
   };
 
-  // Navigate to edit form
-  const handleEdit = (id) => {
-    navigate(`/customermaster/${id}`);
-  };
-
-  const handleCreate = () => {
-    navigate('/customermaster'); // Navigate to the /customermaster page
-  };
-
+  const handleEdit = (id) => navigate(`/customermaster/${id}`);
+  const handleCreate = () => navigate("/customermaster");
   const handleView = (rowData) => {
     setModalData(rowData);
     setShowModal(true);
   };
 
-  const columns = React.useMemo(
-    () => [
+  // ---- Table columns (respect permissions) ----
+  const columns = useMemo(() => {
+    const baseColumns = [
       {
-        Header: 'Sr. No.',
-        Cell: ({ row }) => row.index + 1, // Generate a sequential number based on the row index
+        Header: "Sr. No.",
+        Cell: ({ row }) => row.index + 1,
       },
       {
-        Header: 'Trade Name',
-        accessor: 'account_name',
+        Header: "Trade Name",
+        accessor: "account_name",
       },
       {
-        Header: 'Print Name',
-        accessor: 'print_name',
+        Header: "Print Name",
+        accessor: "print_name",
       },
       {
-        Header: 'Date',
-        accessor: 'created_at',
+        Header: "Date",
+        accessor: "created_at",
         Cell: ({ value }) => formatDate(value),
       },
       {
-        Header: 'Mobile',
-        accessor: 'mobile',
+        Header: "Mobile",
+        accessor: "mobile",
       },
       {
-        Header: 'Email',
-        accessor: 'email',
+        Header: "Email",
+        accessor: "email",
       },
       {
-        Header: 'Image',
-        accessor: 'images',
+        Header: "Image",
+        accessor: "images",
         Cell: ({ value }) =>
           value && value.length > 0 ? (
             <img
               src={`${baseURL}/uploads/${value[0].filename}`}
               alt="customerImage"
               style={{
-                width: '50px',
-                height: '50px',
-                borderRadius: '5px',
-                objectFit: 'cover',
-                cursor: 'pointer',
+                width: 50,
+                height: 50,
+                borderRadius: 5,
+                objectFit: "cover",
+                cursor: "pointer",
               }}
-              // onClick={() => handleImageClick(`http://localhost:5000/uploads/${value[0].filename}`)}
             />
           ) : (
-            'No Image'
+            "No Image"
           ),
       },
-      {
-        Header: 'Action',
+    ];
+
+    // Actions column: show only if at least one of view/edit/delete is allowed
+    // View (eye) is treated as a read-only action that follows Read permission.
+    if (canView || canEdit || canDelete) {
+      baseColumns.push({
+        Header: "Action",
         Cell: ({ row }) => (
           <div>
-            <FaEye
-              style={{ cursor: 'pointer', marginLeft: '10px', color: 'green' }}
-              onClick={() => handleView(row.original)}
-            />
-            <FaEdit
-              style={{ cursor: 'pointer', marginLeft: '10px', color: 'blue' }}
-              onClick={() => handleEdit(row.original.account_id)}
-            />
-            <FaTrash
-              style={{ cursor: 'pointer', marginLeft: '10px', color: 'red' }}
-              onClick={() => handleDelete(row.original.account_id)}
-            />
+            {/* View detail (read-only) — follows Read permission */}
+            {canView && (
+              <FaEye
+                style={{ cursor: "pointer", marginLeft: 10, color: "green" }}
+                title="View"
+                onClick={() => handleView(row.original)}
+              />
+            )}
+            {canEdit && (
+              <FaEdit
+                style={{ cursor: "pointer", marginLeft: 10, color: "blue" }}
+                title="Edit"
+                onClick={() => handleEdit(row.original.account_id)}
+              />
+            )}
+            {canDelete && (
+              <FaTrash
+                style={{ cursor: "pointer", marginLeft: 10, color: "red" }}
+                title="Delete"
+                onClick={() => handleDelete(row.original.account_id)}
+              />
+            )}
           </div>
         ),
-      },
-    ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
+      });
+    }
 
-  // Fetch data and filter where account_group = "CUSTOMERS"
+    return baseColumns;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canView, canEdit, canDelete]);
+
+  // ---- Fetch data ----
   useEffect(() => {
     const fetchData = async () => {
       try {
         const response = await fetch(`${baseURL}/get/account-details`);
-        if (!response.ok) {
-          throw new Error('Failed to fetch data');
-        }
+        if (!response.ok) throw new Error("Failed to fetch data");
+
         const result = await response.json();
 
-        // Filter only customers and format dates
         const customers = result
-          .filter((item) => item.account_group === 'CUSTOMERS')
+          .filter((item) => item.account_group === "CUSTOMERS")
           .map((item) => ({
             ...item,
             birthday: formatDate(item.birthday),
@@ -153,10 +171,9 @@ const RepairsTable = () => {
           }));
 
         setData(customers);
-        console.log('customer', customers);
-        setLoading(false);
       } catch (error) {
-        console.error('Error fetching data:', error);
+        console.error("Error fetching data:", error);
+      } finally {
         setLoading(false);
       }
     };
@@ -164,21 +181,42 @@ const RepairsTable = () => {
     fetchData();
   }, []);
 
+  // ---- Permission gates ----
+  if (permissionLoading) {
+    return <div style={{ padding: 20 }}>Loading permissions…</div>;
+  }
+
+  if (!canView) {
+    return (
+      <div className="main-container">
+        <div className="customers-table-container text-center p-5">
+          <h4>Access Denied</h4>
+          <p>You do not have permission to view Customer Master.</p>
+        </div>
+      </div>
+    );
+  }
+
+  // ---- Render ----
   return (
     <div className="main-container">
       <div className="customers-table-container">
         <Row className="mb-3">
           <Col className="d-flex justify-content-between align-items-center">
             <h3>Customers</h3>
-            <Button
-              className="create_but"
-              onClick={handleCreate}
-              style={{ backgroundColor: '#a36e29', borderColor: '#a36e29' }}
-            >
-              + Create
-            </Button>
+
+            {canCreate && (
+              <Button
+                className="create_but"
+                onClick={handleCreate}
+                style={{ backgroundColor: "#a36e29", borderColor: "#a36e29" }}
+              >
+                + Create
+              </Button>
+            )}
           </Col>
         </Row>
+
         {loading ? (
           <div>Loading...</div>
         ) : (
@@ -250,4 +288,4 @@ const RepairsTable = () => {
   );
 };
 
-export default RepairsTable;
+export default CustomersTable;

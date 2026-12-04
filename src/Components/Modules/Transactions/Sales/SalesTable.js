@@ -7,6 +7,9 @@ import axios from 'axios';
 import baseURL from '../../../../Url/NodeBaseURL';
 import { AuthContext } from "../../../Pages/Login/Context";
 import Swal from 'sweetalert2';
+import { pdf } from '@react-pdf/renderer';
+// Same component SalesForm uses. Change the path if SalesTable is in another folder.
+import PDFLayout from '../SalesForm/TaxInvoiceA4';
 
 const RepairsTable = () => {
   const navigate = useNavigate();
@@ -19,31 +22,6 @@ const RepairsTable = () => {
   // Extract mobile from location state
   const { mobile } = location.state || {};
   const initialSearchValue = location.state?.mobile || '';
-
-  // Set of invoice numbers that really have a PDF on the server
-  const [availableInvoices, setAvailableInvoices] = useState(new Set());
-
-  const fetchAvailableInvoices = async () => {
-    try {
-      const res = await axios.get(`${baseURL}/invoices-available`, {
-        params: { t: Date.now() }, // cache buster
-        headers: { 'Cache-Control': 'no-cache' },
-      });
-      setAvailableInvoices(
-        new Set((res.data || []).map((n) => String(n).trim()))
-      );
-    } catch (err) {
-      console.error('Error fetching invoice list:', err);
-      setAvailableInvoices(new Set());
-    }
-  };
-
-  useEffect(() => {
-    fetchAvailableInvoices();
-    // Refresh when the user comes back to this tab
-    window.addEventListener('focus', fetchAvailableInvoices);
-    return () => window.removeEventListener('focus', fetchAvailableInvoices);
-  }, []);
 
   const getTabId = () => {
     // First try to get from URL
@@ -70,6 +48,166 @@ const RepairsTable = () => {
 
   const tabId = getTabId();
 
+  // ---------- Invoice availability + per-invoice override ----------
+  // Invoice numbers that really have a PDF on the server
+  const [availableInvoices, setAvailableInvoices] = useState([]);
+  // Invoice numbers that were saved while short-paid with the
+  // "Sales Invoice" permission ON (stored in invoice_overrides table)
+  const [invoiceOverrides, setInvoiceOverrides] = useState([]);
+
+  const fetchAvailableInvoices = () => {
+    axios
+      .get(`${baseURL}/invoices-available`, { params: { t: Date.now() } })
+      .then((res) =>
+        setAvailableInvoices((res.data || []).map((n) => String(n).trim()))
+      )
+      .catch((err) => {
+        console.error('Error fetching invoice list:', err);
+        setAvailableInvoices([]);
+      });
+  };
+
+  const fetchInvoiceOverrides = () => {
+    axios
+      .get(`${baseURL}/invoice-overrides`, { params: { t: Date.now() } })
+      .then((res) =>
+        setInvoiceOverrides((res.data || []).map((n) => String(n).trim()))
+      )
+      .catch(() => setInvoiceOverrides([]));
+  };
+
+  useEffect(() => {
+    const refreshAll = () => {
+      fetchAvailableInvoices();
+      fetchInvoiceOverrides();
+    };
+    refreshAll();
+    // Refresh when the user comes back to this tab (e.g. after adding a receipt)
+    window.addEventListener('focus', refreshAll);
+    return () => window.removeEventListener('focus', refreshAll);
+  }, []);
+  // ------------------------------------------------------------------
+
+  // ---------- Build the invoice PDF from the SAVED sale ----------
+  // Used when the sale is fully paid (e.g. after a receipt) and either has no PDF
+  // yet, or has receipts so the PDF must show them. Overwrites the old file.
+  const toNum = (v) => Number(v) || 0;
+
+  // "2026-12-03T18:30:00.000Z" -> local "2026-12-04"
+  const toLocalYMD = (value) => {
+    if (!value) return '';
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return String(value);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  const generateInvoicePdf = async (row) => {
+    const inv = String(row.invoice_number || '').trim();
+    if (!inv) return;
+
+    // Open the tab now (inside the click) so the browser does not block it
+    const win = window.open('', '_blank');
+
+    try {
+      Swal.fire({
+        title: 'Preparing invoice...',
+        allowOutsideClick: false,
+        showConfirmButton: false,
+        didOpen: () => Swal.showLoading(),
+      });
+
+      const [detailsRes, companyRes, productRes] = await Promise.all([
+        axios.get(`${baseURL}/get-repair-details/${encodeURIComponent(inv)}`),
+        axios.get(`${baseURL}/get/companies`),
+        axios.get(`${baseURL}/get/products`),
+      ]);
+
+      const items = (detailsRes.data?.repeatedData || []).filter(
+        (item) =>
+          item.transaction_status === 'Sales' ||
+          item.transaction_status === 'ConvertedInvoice' ||
+          item.transaction_status === 'ConvertedRepairInvoice'
+      );
+      if (items.length === 0) {
+        throw new Error('No sale items found for this invoice');
+      }
+
+      const company = companyRes.data?.[0] || null;
+      const product = productRes.data || [];
+
+      // Customer, date and time all come from the saved sale, never from "now"
+      const formData = {
+        ...row,
+        invoice_number: inv,
+        date: toLocalYMD(row.date),
+        time: row.time,
+      };
+
+      const receiptsAmt = toNum(row.receipts_amt);
+
+      const discountAmt = items.reduce((s, i) => s + toNum(i.disscount), 0);
+      const festivalDiscountAmt = items.reduce(
+        (s, i) => s + toNum(i.festival_discount),
+        0
+      );
+
+      const doc = (
+        <PDFLayout
+          formData={formData}
+          repairDetails={items}
+          // Receipts are added to cash so the payment total matches the net payable.
+          // Remove "+ receiptsAmt" if your receipts can be card/online and you do not want that.
+          cash_amount={toNum(row.cash_amount) + receiptsAmt}
+          card_amt={toNum(row.card_amt)}
+          chq_amt={toNum(row.chq_amt)}
+          online_amt={toNum(row.online_amt)}
+          taxableAmount={toNum(row.taxable_amount)}
+          taxAmount={toNum(row.tax_amount)}
+          discountAmt={discountAmt}
+          festivalDiscountAmt={festivalDiscountAmt}
+          oldItemsAmount={toNum(row.old_exchange_amt)}
+          schemeAmount={toNum(row.scheme_amt)}
+          salesNetAmount={toNum(row.sale_return_amt)}
+          salesTaxableAmount={toNum(row.sale_return_amt)}
+          selectedAdvanceReceiptAmount={toNum(row.advance_receipt_amt)}
+          netAmount={toNum(row.net_amount)}
+          netPayableAmount={toNum(row.net_bill_amount)}
+          company={company}
+          product={product}
+        />
+      );
+
+      const blob = await pdf(doc).toBlob();
+
+      const fd = new FormData();
+      fd.append('invoice', blob, `${inv}.pdf`);
+      const upload = await fetch(`${baseURL}/upload-invoice`, {
+        method: 'POST',
+        body: fd,
+      });
+      if (!upload.ok) throw new Error('Failed to upload invoice');
+
+      fetchAvailableInvoices();
+      Swal.close();
+
+      const url = `${baseURL}/invoices/${encodeURIComponent(inv)}.pdf?t=${Date.now()}`;
+      if (win) {
+        win.location.href = url;
+      } else {
+        window.open(url, '_blank');
+      }
+    } catch (error) {
+      console.error('Error generating invoice:', error);
+      if (win) win.close();
+      Swal.fire(
+        'Error',
+        error.message || 'Could not generate the invoice. Please try again.',
+        'error'
+      );
+    }
+  };
+  // ---------------------------------------------------------------
+
   useEffect(() => {
     if (mobile) {
       console.log('Selected Mobile from Dashboard:', mobile);
@@ -80,12 +218,12 @@ const RepairsTable = () => {
     () => [
       {
         Header: 'SI',
-        Cell: ({ row }) => row.index + 1,
+        Cell: ({ row }) => row.index + 1, // Generate a sequential number based on the row index
       },
       {
         Header: 'Date',
         accessor: 'date',
-        Cell: ({ value }) => formatDate(value),
+        Cell: ({ value }) => formatDate(value), // Format date value
       },
       {
         Header: 'Mobile',
@@ -106,22 +244,22 @@ const RepairsTable = () => {
       {
         Header: 'Old Amt',
         accessor: 'old_exchange_amt',
-        Cell: ({ value }) => value || 0,
+        Cell: ({ value }) => value || 0
       },
       {
         Header: 'Net Amt',
         accessor: 'net_amount',
-        Cell: ({ value }) => value || 0,
+        Cell: ({ value }) => value || 0
       },
       {
         Header: 'Advance Receipt Amt',
         accessor: 'advance_receipt_amt',
-        Cell: ({ value }) => value || 0,
+        Cell: ({ value }) => value || 0
       },
       {
         Header: 'Net Payable Amt',
         accessor: 'net_bill_amount',
-        Cell: ({ value }) => value || 0,
+        Cell: ({ value }) => value || 0
       },
       {
         Header: 'Paid Amt',
@@ -149,11 +287,45 @@ const RepairsTable = () => {
           return finalBalance.toFixed(2);
         },
       },
+
+      // ---------- Invoice column ----------
+      // Shown only when payment is complete OR the invoice was saved with the
+      // "Sales Invoice" permission ON (it is in invoice_overrides).
+      //  - sale has receipts  -> click rebuilds the PDF from the saved sale
+      //  - no PDF yet         -> "Generate" builds it
+      //  - otherwise          -> plain link to the stored PDF
       {
-        Header: 'Invoice',
+        Header: "Invoice",
         Cell: ({ row }) => {
-          const inv = String(row.original.invoice_number || '').trim();
-          return availableInvoices.has(inv) ? (
+          const inv = String(row.original.invoice_number || "").trim();
+          const netPayable = Number(row.original.net_bill_amount) || 0;
+          const receiptsAmt = Number(row.original.receipts_amt) || 0;
+          const totalPaid =
+            (Number(row.original.paid_amt) || 0) + receiptsAmt;
+
+          const fullyPaid = netPayable > 0 && totalPaid >= netPayable - 0.5;
+          const pdfExists = availableInvoices.includes(inv);
+          const allowedShortPaid = invoiceOverrides.includes(inv);
+
+          if (!(fullyPaid || allowedShortPaid)) {
+            return (
+              <span style={{ color: '#999', fontSize: '13px' }}>Not Generated</span>
+            );
+          }
+
+          if (receiptsAmt > 0 || !pdfExists) {
+            return (
+              <span
+                role="button"
+                style={{ cursor: 'pointer', color: '#0d6efd' }}
+                onClick={() => generateInvoicePdf(row.original)}
+              >
+                {pdfExists ? '📝 View' : '📝 Generate'}
+              </span>
+            );
+          }
+
+          return (
             <a
               href={`${baseURL}/invoices/${encodeURIComponent(inv)}.pdf`}
               target="_blank"
@@ -162,17 +334,17 @@ const RepairsTable = () => {
             >
               📝 View
             </a>
-          ) : (
-            <span style={{ color: '#999', fontSize: '13px' }}>Not Generated</span>
           );
         },
       },
+      // ------------------------------------
       {
         Header: 'Receipts',
         accessor: 'receipts',
         Cell: ({ row }) => {
-          const { net_bill_amount, paid_amt, receipts_amt } = row.original;
+          const { net_bill_amount, paid_amt, receipts_amt, transaction_status } = row.original;
 
+          // Ensure numerical calculations are performed correctly
           const totalPaid = Number(paid_amt) + Number(receipts_amt);
           const netBill = Number(net_bill_amount);
 
@@ -181,11 +353,11 @@ const RepairsTable = () => {
               style={{
                 backgroundColor: '#28a745',
                 borderColor: '#28a745',
-                fontSize: '0.800rem',
-                padding: '0.10rem 0.5rem',
+                fontSize: '0.800rem', // Smaller font size
+                padding: '0.10rem 0.5rem', // Reduced padding
               }}
-              onClick={() => handleAddReceipt(row.original)}
-              disabled={netBill === totalPaid}
+              onClick={() => handleAddReceipt(row.original)} // Pass row data to handle receipt creation
+              disabled={netBill === totalPaid} // Disable if netBill equals totalPaid
             >
               Add Receipt
             </Button>
@@ -196,7 +368,9 @@ const RepairsTable = () => {
         Header: 'Actions',
         accessor: 'actions',
         Cell: ({ row }) => {
-          const isAdmin = userName === 'ADMIN';
+          const isDisabled = row.original.invoice === "Converted";
+          const isAdmin = userName === "ADMIN"; // Check if user is ADMIN
+          const isToday = isCurrentDate(row.original.date);
 
           return (
             <div>
@@ -240,8 +414,10 @@ const RepairsTable = () => {
           );
         },
       },
+
     ],
-    [availableInvoices, userName]
+    // Rebuild columns when the invoice list or overrides change
+    [availableInvoices, invoiceOverrides, userName]
   );
 
   function isCurrentDate(dateString) {
@@ -265,8 +441,9 @@ const RepairsTable = () => {
     sale_return_amt,
     advance_receipt_amt
   ) => {
-    console.log('sale_return_amt=', sale_return_amt);
-    console.log('advance_receipt_amt=', advance_receipt_amt);
+
+    console.log("sale_return_amt=", sale_return_amt)
+    console.log("advance_receipt_amt=", advance_receipt_amt)
 
     const result = await Swal.fire({
       title: 'Are you sure?',
@@ -295,10 +472,7 @@ const RepairsTable = () => {
 
         // Filter repeatedData to include only items with specific transaction statuses
         const filteredRepairData = repairDetails.repeatedData.filter(
-          (item) =>
-            item.transaction_status === 'Sales' ||
-            item.transaction_status === 'ConvertedInvoice' ||
-            item.transaction_status === 'ConvertedRepairInvoice'
+          (item) => item.transaction_status === "Sales" || item.transaction_status === "ConvertedInvoice" || item.transaction_status === "ConvertedRepairInvoice"
         );
 
         if (filteredRepairData.length === 0) {
@@ -347,13 +521,15 @@ const RepairsTable = () => {
           online_amt: parseFloat(online_amt) || 0,
         };
 
-        console.log('Storing paymentDetails to localStorage:', paymentDetails);
+        console.log("Storing paymentDetails to localStorage:", paymentDetails);
 
         localStorage.setItem(`paymentDetails_${tabId}`, JSON.stringify(paymentDetails));
 
-        // Set discount percentage in localStorage
+
+        // **Set discount percentage in localStorage**
         if (updatedRepairDetails.length > 0 && updatedRepairDetails[0].disscount_percentage) {
           localStorage.setItem(`discount_${tabId}`, updatedRepairDetails[0].disscount_percentage);
+
         }
 
         // Navigate to the sales page
@@ -365,7 +541,7 @@ const RepairsTable = () => {
             card_amt,
             chq_amt,
             online_amt,
-            repairDetails: updatedRepairDetails,
+            repairDetails: updatedRepairDetails, // Ensure the repair details are passed
             sale_return_amt,
             advance_receipt_amt,
           },
@@ -379,25 +555,48 @@ const RepairsTable = () => {
     }
   };
 
+  // Clears the "allowed while short-paid" flag so a reused invoice number
+  // can never inherit an old override
+  const removeOverride = (invoiceNumber) =>
+    axios
+      .delete(`${baseURL}/invoice-overrides/${encodeURIComponent(invoiceNumber)}`)
+      .catch((e) => console.error('Override cleanup failed:', e));
+
+  // Deletes the stored PDF so a reused invoice number can never show an old invoice
+  const removeInvoicePdf = (invoiceNumber) =>
+    axios
+      .delete(`${baseURL}/invoices/${encodeURIComponent(invoiceNumber)}`)
+      .catch((e) => console.error('Invoice PDF cleanup failed:', e));
+
+  // Runs after a sale is deleted: clear its override and PDF, then refresh both lists
+  const cleanupInvoice = (invoiceNumber) =>
+    Promise.all([removeOverride(invoiceNumber), removeInvoicePdf(invoiceNumber)]).finally(
+      () => {
+        fetchInvoiceOverrides();
+        fetchAvailableInvoices();
+      }
+    );
+
   const handleDelete = async (invoiceNumber, skipConfirmation = false, skipMessage = false) => {
     if (skipConfirmation) {
       try {
         const response = await axios.delete(
           `${baseURL}/repair-details/${invoiceNumber}`,
-          { params: { skipMessage } }
+          { params: { skipMessage } } // Pass skipMessage as a query parameter
         );
         if (response.status === 200 || response.status === 204) {
           if (!skipMessage) {
             Swal.fire('Deleted!', response.data.message, 'success');
           }
           setData((prevData) => prevData.filter((item) => item.invoice_number !== invoiceNumber));
-          fetchAvailableInvoices(); // refresh PDF availability
+          cleanupInvoice(invoiceNumber);
         }
       } catch (error) {
         console.error('Error deleting repair details:', error);
         Swal.fire('Error!', 'Failed to delete repair details. Please try again.', 'error');
       }
     } else {
+      // Show the confirmation alert
       Swal.fire({
         title: 'Are you sure?',
         text: `Do you really want to delete invoice ${invoiceNumber}?`,
@@ -412,8 +611,9 @@ const RepairsTable = () => {
             const response = await axios.delete(`${baseURL}/repair-details/${invoiceNumber}`);
             if (response.status === 200) {
               Swal.fire('Deleted!', response.data.message, 'success');
+              // Update the table data by removing the deleted record
               setData((prevData) => prevData.filter((item) => item.invoice_number !== invoiceNumber));
-              fetchAvailableInvoices(); // refresh PDF availability
+              cleanupInvoice(invoiceNumber);
             }
           } catch (error) {
             console.error('Error deleting repair details:', error);
@@ -431,25 +631,26 @@ const RepairsTable = () => {
       date.getMonth() + 1
     ).padStart(2, '0')}-${date.getFullYear()}`;
   };
-
   const handleCreate = () => {
+    // Generate a new tab ID or use existing one if available
     const tabId = crypto.randomUUID();
+
+    // Navigate to sales page with the tabId
     navigate(`/sales?tabId=${tabId}`);
   };
 
   const fetchRepairs = async () => {
     try {
       const response = await axios.get(`${baseURL}/get-unique-repair-details`);
-      console.log('Full response data: ', response.data);
+      console.log("Full response data: ", response.data);
 
+      // Keep only Sales / Converted items
       const filteredData = response.data.filter(
-        (item) =>
-          item.transaction_status === 'Sales' ||
-          item.transaction_status === 'ConvertedInvoice' ||
-          item.transaction_status === 'ConvertedRepairInvoice'
+        (item) => item.transaction_status === 'Sales' || item.transaction_status === "ConvertedInvoice" || item.transaction_status === "ConvertedRepairInvoice"
       );
-      console.log('Filtered Orders: ', filteredData);
+      console.log("Filtered Orders: ", filteredData);
 
+      // Set the filtered data
       setData(filteredData);
       setLoading(false);
     } catch (error) {
@@ -461,18 +662,18 @@ const RepairsTable = () => {
   const handleViewDetails = async (invoice_number) => {
     try {
       const response = await axios.get(`${baseURL}/get-repair-details/${invoice_number}`);
-      console.log('Fetched order details: ', response.data);
+      console.log("Fetched order details: ", response.data);
 
+      // Filter repeatedData to include only 'Sales' or 'ConvertedInvoice'
       const filteredData = response.data.repeatedData.filter(
-        (item) =>
-          item.transaction_status === 'Sales' ||
-          item.transaction_status === 'ConvertedInvoice' ||
-          item.transaction_status === 'ConvertedRepairInvoice'
+        (item) => item.transaction_status === "Sales" || item.transaction_status === "ConvertedInvoice" || item.transaction_status === "ConvertedRepairInvoice"
       );
 
-      const isInvoiceConverted = filteredData.some((item) => item.invoice === 'Converted');
-      console.log('isInvoiceConverted=', isInvoiceConverted);
+      // Check if any item in repeatedData has invoice === "Converted"
+      const isInvoiceConverted = filteredData.some(item => item.invoice === "Converted");
+      console.log("isInvoiceConverted=", isInvoiceConverted)
 
+      // Set repair details with filtered data and conversion status
       setRepairDetails({
         ...response.data,
         repeatedData: filteredData,
@@ -481,7 +682,7 @@ const RepairsTable = () => {
 
       setShowModal(true);
     } catch (error) {
-      console.error('Error fetching repair details:', error);
+      console.error("Error fetching repair details:", error);
     }
   };
 
@@ -490,20 +691,20 @@ const RepairsTable = () => {
   }, []);
 
   const handleAddReceipt = (invoiceData) => {
-    navigate('/receipts', {
+    navigate("/receipts", {
       state: {
-        from: '/salestable',
+        from: "/salestable",
         invoiceData: {
-          ...invoiceData,
-          mobile: invoiceData.mobile,
-        },
-      },
+          ...invoiceData, // Spread all existing invoice data
+          mobile: invoiceData.mobile // Ensure mobile is included
+        }
+      }
     });
   };
 
   const handleCloseModal = () => {
     setShowModal(false);
-    setRepairDetails(null);
+    setRepairDetails(null); // Clear repair details on modal close
   };
 
   return (
@@ -602,6 +803,7 @@ const RepairsTable = () => {
                         <td>{product.tax_amt}</td>
                         <td>{product.sale_status}</td>
                         <td>{product.total_price}</td>
+
                       </tr>
                     ))}
                     <tr style={{ fontWeight: 'bold' }}>

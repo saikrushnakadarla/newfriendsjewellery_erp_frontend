@@ -3,137 +3,141 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronDown, faChevronUp } from "@fortawesome/free-solid-svg-icons";
 import { FaSignOutAlt } from "react-icons/fa";
-// import logo from './sadashri.png';
 import logo from "../Components/Pages/Images/newfriends_logo.jpg";
 import "./Navbar.css";
 import { AuthContext } from "../Components/Pages/Login/Context";
 import Swal from "sweetalert2";
+import usePermission, {
+  clearPermissionCache,
+} from "../Components/hooks/usePermissions";
+
+const MENUS = {
+  masters: {
+    title: "MASTERS",
+    items: [
+      { label: "User Master", to: "/usertable", module: "user_master", also: ["/usermaster"] },
+      { label: "Customer Master", to: "/customerstable", module: "customer_master", also: ["/customermaster"] },
+      { label: "Supplier Master", to: "/suppliertable", module: "supplier_master", also: ["/suppliermaster"] },
+      { label: "Category Master", to: "/itemmastertable", module: "category_master", also: ["/itemmaster"] },
+      { label: "Sub Category Master", to: "/subcategorytable", module: "subcategory_master", also: ["/subcategory"] },
+      { label: "Purity", to: "/purity", module: "purity" },
+      { label: "Metal Type", to: "/metaltype", module: "metal_type" },
+      { label: "Design Master", to: "/designmaster", module: "design_master" },
+      { label: "Accounts", to: "/accountstable", module: "accounts", also: ["/accounts"] },
+      { label: "Worker Master", to: "/workerstable", module: "worker_master", also: ["/workermaster"] },
+      { label: "Festival Offers", to: "/festofferstable", module: "festival_offers", also: ["/festoffers"] },
+      { label: "Rates", to: "/rates", module: "rates" },
+      { label: "Company Info", to: "/company_info", module: "company_info" },
+      // RESTORED from old code (admin only)
+      { label: "Settings", to: "/permission", adminOnly: true },
+      // NEW (admin only)
+      { label: "Role Based Permissions", to: "/role-permissions", adminOnly: true },
+    ],
+  },
+  transactions: {
+    title: "TRANSACTIONS",
+    items: [
+      { label: "Sales", to: "/salestable", module: "sales", also: ["/sales"] },
+      { label: "Sales Return", to: "/salesreturn", module: "sales_return" },
+      { label: "Estimate", to: "/estimatetable", module: "estimate", also: ["/estimates"] },
+      { label: "Stock", to: "/stockEntryTable", module: "stock" },
+      { label: "Payments", to: "/paymentstable", module: "payments", also: ["/payments"] },
+      { label: "Receipts", to: "/receiptstable", module: "receipts", also: ["/receipts"] },
+      { label: "Purchase", to: "/purchasetable", module: "purchase", also: ["/purchase"] },
+      { label: "Repairs", to: "/repairstable", module: "repairs", also: ["/repairs"] },
+      { label: "Orders", to: "/orderstable", module: "orders", also: ["/orders"] },
+      { label: "Ledger", to: "/ledger", module: "ledger" },
+      { label: "Profit & Loss", to: "/profit-loss", module: "profit_loss" },
+      { label: "Balance Sheet", to: "/balance-sheet", module: "balance_sheet" },
+      { label: "Trial Balance", to: "/trial-balance", module: "trial_balance" },
+      { label: "URD Purchase", to: "/urdpurchasetable", module: "urd_purchase", also: ["/urd_purchase"] },
+    ],
+  },
+  reports: {
+    title: "REPORTS",
+    items: [
+      { label: "Stock Report", to: "/stockReport", module: "stock_report" },
+      { label: "Sales Report", to: "/salesReport", module: "sales_report" },
+      { label: "Sales Balance Report", to: "/salesBalanceReport", module: "sales_balance_report" },
+      { label: "Estimate Report", to: "/estimateReport", module: "estimate_report" },
+      { label: "Purchase Report", to: "/purchaseReport", module: "purchase_report" },
+      { label: "Purchase Balance Report", to: "/purchaseBalanceReport", module: "purchase_balance_report" },
+      { label: "Repairs Report", to: "/repairsReport", module: "repairs_report" },
+      { label: "URDPurchase Report", to: "/urdPurchaseReport", module: "urd_purchase_report" },
+      { label: "Rates Report", to: "/ratesdata", module: "rates_report" },
+      { label: "Item Sale Report", to: "/itemsales", module: "item_sales_report" },
+      { label: "Category By Weight", to: "/weightcategory", module: "weight_category_report" },
+    ],
+  },
+};
+
+const HEADINGS = {
+  "/sales": "SALES", "/salestable": "SALES",
+  "/purchase": "PURCHASE", "/purchasetable": "PURCHASE",
+  "/subcategory": "SUB CATEGORY", "/subcategorytable": "SUB CATEGORY",
+  "/festoffers": "FESTIVAL OFFERS", "/festofferstable": "FESTIVAL OFFERS",
+  "/salesreturn": "SALES RETURN",
+  "/estimates": "ESTIMATE", "/estimatetable": "ESTIMATE",
+  "/payments": "PAYMENTS", "/paymentstable": "PAYMENTS",
+  "/receipts": "RECEIPTS", "/receiptstable": "RECEIPTS",
+  "/repairs": "REPAIRS", "/repairstable": "REPAIRS",
+  "/urd_purchase": "URD PURCHASE", "/urdpurchasetable": "URD PURCHASE",
+  "/orders": "ORDERS", "/orderstable": "ORDERS",
+  "/customermaster": "CUSTOMERS", "/customerstable": "CUSTOMERS",
+  "/suppliermaster": "SUPPLIERS", "/suppliertable": "SUPPLIERS",
+  "/itemmaster": "CATEGORY", "/itemmastertable": "CATEGORY",
+  "/purity": "PURITY",
+  "/metaltype": "METAL TYPE",
+  "/designmaster": "DESIGN MASTER",
+  "/accounts": "ACCOUNTS", "/accountstable": "ACCOUNTS",
+  "/workermaster": "WORKERS", "/workerstable": "WORKERS",
+  "/rates": "RATES",
+  "/company_info": "COMPANY INFO",
+  "/permission": "PERMISSION",
+  "/role-permissions": "ROLE PERMISSIONS",
+  "/stockEntryTable": "STOCK",
+  "/usertable": "USER", "/usermaster": "USER",
+};
 
 function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
-  const [mastersDropdownOpen, setMastersDropdownOpen] = useState(false);
-  const [transactionsDropdownOpen, setTransactionsDropdownOpen] =
-    useState(false);
-  const [reportsDropdownOpen, setReportsDropdownOpen] = useState(false);
-  const [utilityDropdownOpen, setUtilityDropdownOpen] = useState(false);
-  const { authToken, userId, userName } = useContext(AuthContext);
-  // console.log(userId, userName)
+  const [openMenu, setOpenMenu] = useState(null);
+  const { userName } = useContext(AuthContext);
   const location = useLocation();
   const navigate = useNavigate();
+  const { can, isAdmin, loading } = usePermission();
 
+  // Clear page-specific localStorage when leaving /purchase and /orders
   useEffect(() => {
     if (location.pathname !== "/purchase") {
       localStorage.removeItem("tableData");
     }
-  }, [location.pathname]);
-
-  useEffect(() => {
     if (location.pathname !== "/orders") {
       localStorage.removeItem("orderDetails");
       localStorage.removeItem("paymentDetails");
       localStorage.removeItem("oldTableData");
       localStorage.removeItem("schemeTableData");
-      localStorage.removeItem(`discount`);
+      localStorage.removeItem("discount");
     }
   }, [location.pathname]);
 
-  const getTabId = () => {
-    // First try to get from URL
-    const urlParams = new URLSearchParams(window.location.search);
-    let tabId = urlParams.get("tabId");
-
-    // If not in URL, try sessionStorage
-    if (!tabId) {
-      tabId = sessionStorage.getItem("tabId");
-    }
-
-    // If still not found, generate new ID
+  // Per-tab id (URL -> sessionStorage -> new UUID)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    let tabId = params.get("tabId") || sessionStorage.getItem("tabId");
     if (!tabId) {
       tabId = crypto.randomUUID();
       sessionStorage.setItem("tabId", tabId);
-
-      // Update URL without page reload
-      const newUrl = `${window.location.pathname}?tabId=${tabId}`;
-      window.history.replaceState({}, "", newUrl);
+      window.history.replaceState(
+        {},
+        "",
+        `${window.location.pathname}?tabId=${tabId}`
+      );
     }
+  }, []);
 
-    return tabId;
-  };
-
-  const tabId = getTabId();
-
-  // useEffect(() => {
-  //   const currentPathWithQuery = `${location.pathname}${location.search}`;
-  //   const expectedPath = `/sales?tabId=${tabId}`;
-
-  //   if (currentPathWithQuery !== expectedPath) {
-  //     // Remove specific known keys
-  //     localStorage.removeItem('oldSalesData');
-  //     localStorage.removeItem('schemeSalesData');
-  //     localStorage.removeItem(`repairDetails_${tabId}`);
-  //     localStorage.removeItem(`paymentDetails_${tabId}`);
-  //     localStorage.removeItem(`oldTableData_${tabId}`);
-  //     localStorage.removeItem('schemeTableData');
-  //     localStorage.removeItem(`discount_${tabId}`);
-
-  //     // Dynamically remove all keys that start with specific prefixes
-  //     Object.keys(localStorage).forEach((key) => {
-  //       if (
-  //         // key.startsWith('saleFormData_') ||
-  //         key.startsWith('repairDetails_') ||
-  //         key.startsWith('paymentDetails_') ||
-  //         key.startsWith('oldTableData_') ||
-  //         key.startsWith('discount_')
-  //       ) {
-  //         localStorage.removeItem(key);
-  //       }
-  //     });
-  //   }
-  // }, [location.pathname, location.search, tabId]);
-
-  const toggleMenu = () => {
-    setIsOpen(!isOpen);
-  };
-
-  // const toggleDropdown = (dropdownType) => {
-  //   switch (dropdownType) {
-  //     case 'masters':
-  //       setMastersDropdownOpen(!mastersDropdownOpen);
-  //       break;
-  //     case 'transactions':
-  //       setTransactionsDropdownOpen(!transactionsDropdownOpen);
-  //       break;
-  //     case 'reports':
-  //       setReportsDropdownOpen(!reportsDropdownOpen);
-  //       break;
-  //     case 'utility':
-  //       setUtilityDropdownOpen(!utilityDropdownOpen);
-  //       break;
-  //     default:
-  //       break;
-  //   }
-  // };
-
-  const openDropdown = (type) => {
-    if (type === "masters") setMastersDropdownOpen(true);
-    if (type === "transactions") setTransactionsDropdownOpen(true);
-    if (type === "reports") setReportsDropdownOpen(true);
-    if (type === "utility") setUtilityDropdownOpen(true);
-  };
-
-  const closeDropdown = (type) => {
-    if (type === "masters") setMastersDropdownOpen(false);
-    if (type === "transactions") setTransactionsDropdownOpen(false);
-    if (type === "reports") setReportsDropdownOpen(false);
-    if (type === "utility") setUtilityDropdownOpen(false);
-  };
-
-  const handleItemClick = () => {
-    // Close all dropdowns and collapse the hamburger menu
-    setMastersDropdownOpen(false);
-    setTransactionsDropdownOpen(false);
-    setReportsDropdownOpen(false);
-    setUtilityDropdownOpen(false);
+  const closeAll = () => {
+    setOpenMenu(null);
     setIsOpen(false);
   };
 
@@ -149,34 +153,106 @@ function Navbar() {
       cancelButtonText: "Cancel",
     }).then((result) => {
       if (result.isConfirmed) {
-        // Navigate to the home page or perform logout logic
+        localStorage.removeItem("userRole");
+        clearPermissionCache();
         navigate("/");
       }
     });
   };
 
-  // Function to check if the link is active based on the current location
-  const isActive = (path) => {
-    return location.pathname === path ? "active" : ""; // Return 'active' if the path matches the current location
+  const isItemActive = (item) =>
+    [item.to, ...(item.also || [])].includes(location.pathname)
+      ? "active"
+      : "";
+
+  const isVisible = (item) => {
+    if (item.adminOnly) return isAdmin;
+    if (loading) return false;
+    return can(item.module, "view");
   };
-  const userRole = localStorage.getItem("userRole"); // 'admin' or other roles
-  console.log("userRole=", userRole);
+
+  const renderMenu = (key) => {
+    const menu = MENUS[key];
+
+    // Admin-only items (Settings, Role Based Permissions) are completely
+    // hidden for non-admins, like the old code. No locked/greyed row.
+    const itemsWithState = menu.items
+      .filter((item) => !item.adminOnly || isAdmin)
+      .map((item) => ({
+        item,
+        visible: isVisible(item),
+      }));
+
+    const anyVisible = itemsWithState.some((x) => x.visible);
+    if (!anyVisible) return null;
+
+    const open = openMenu === key;
+    return (
+      <div
+        key={key}
+        className="navbar-dropdown"
+        onMouseEnter={() => setOpenMenu(key)}
+        onMouseLeave={() => setOpenMenu(null)}
+      >
+        <span className="navbar-dropdown-title">
+          {menu.title}{" "}
+          <FontAwesomeIcon
+            icon={open ? faChevronUp : faChevronDown}
+            className="dropdown-arrow-icon"
+          />
+        </span>
+        {open && (
+          <div className="navbar-dropdown-content">
+            {itemsWithState.map(({ item, visible }) =>
+              visible ? (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  onClick={closeAll}
+                  className={isItemActive(item)}
+                >
+                  {item.label}
+                </Link>
+              ) : (
+                <span
+                  key={item.to}
+                  className="navbar-item-disabled"
+                  title="You don't have Read permission for this module"
+                  style={{
+                    padding: "8px 15px",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    color: "#a0a0a0",
+                    cursor: "not-allowed",
+                    pointerEvents: "none",
+                    fontSize: "14px",
+                  }}
+                >
+                  {item.label}
+                  <i className="bi bi-lock-fill" style={{ fontSize: 10 }}></i>
+                </span>
+              )
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <header className="navbar-header">
       <div className="navbar-brand">
-        {/* <img src={logo} alt="Logo" className="" style={{ width: "200px" }} /> */}
         <img
           src={logo}
           alt="Logo"
-          className=""
           style={{ width: "110px", height: "60px" }}
         />
       </div>
 
       <div
         className={`navbar-hamburger ${isOpen ? "open" : ""}`}
-        onClick={toggleMenu}
+        onClick={() => setIsOpen(!isOpen)}
       >
         <div className="navbar-bar"></div>
         <div className="navbar-bar"></div>
@@ -188,12 +264,10 @@ function Navbar() {
           <span>
             <Link
               to="/dashboard"
-              onClick={handleItemClick}
+              onClick={closeAll}
               style={{
                 color:
-                  window.location.pathname === "/dashboard"
-                    ? "#a36e29"
-                    : "black",
+                  location.pathname === "/dashboard" ? "#a36e29" : "black",
                 backgroundColor: "transparent",
                 textDecoration: "none",
               }}
@@ -202,476 +276,18 @@ function Navbar() {
             </Link>
           </span>
         </div>
-        <div
-          className="navbar-dropdown"
-          onMouseEnter={() => openDropdown("masters")}
-          onMouseLeave={() => closeDropdown("masters")}
-        >
-          <span className="navbar-dropdown-title">
-            MASTERS{" "}
-            <FontAwesomeIcon
-              icon={mastersDropdownOpen ? faChevronUp : faChevronDown}
-              className="dropdown-arrow-icon"
-            />
-          </span>
-          {mastersDropdownOpen && (
-            <div className="navbar-dropdown-content">
-              {userRole === "admin" && (
-                <Link
-                  to="/usertable"
-                  onClick={handleItemClick}
-                  className={isActive("/usertable")}
-                >
-                  User Master
-                </Link>
-              )}
-              <Link
-                to="/customerstable"
-                onClick={handleItemClick}
-                className={
-                  isActive("/customerstable") || isActive("/customermaster")
-                }
-              >
-                Customer Master
-              </Link>
-              <Link
-                to="/suppliertable"
-                onClick={handleItemClick}
-                className={
-                  isActive("/suppliertable") || isActive("/suppliermaster")
-                }
-              >
-                Supplier Master
-              </Link>
-              <Link
-                to="/itemmastertable"
-                onClick={handleItemClick}
-                className={
-                  isActive("/itemmastertable") || isActive("/itemmaster")
-                }
-              >
-                Category Master
-              </Link>
-              <Link
-                to="/subcategorytable"
-                onClick={handleItemClick}
-                className={
-                  isActive("/subcategorytable") || isActive("/subcategory")
-                }
-              >
-                Sub Category Master
-              </Link>
-              <Link
-                to="/purity"
-                onClick={handleItemClick}
-                className={isActive("/purity")}
-              >
-                Purity
-              </Link>
-              <Link
-                to="/metaltype"
-                onClick={handleItemClick}
-                className={isActive("/metaltype")}
-              >
-                Metal Type
-              </Link>
-              <Link
-                to="/designmaster"
-                onClick={handleItemClick}
-                className={isActive("/designmaster")}
-              >
-                Design Master
-              </Link>
-              <Link
-                to="/accountstable"
-                onClick={handleItemClick}
-                className={isActive("/accountstable") || isActive("/accounts")}
-              >
-                Accounts
-              </Link>
-              <Link
-                to="/workerstable"
-                onClick={handleItemClick}
-                className={
-                  isActive("/workerstable") || isActive("/workermaster")
-                }
-              >
-                Worker Master
-              </Link>
-              <Link
-                to="/festofferstable"
-                onClick={handleItemClick}
-                className={
-                  isActive("/festofferstable") || isActive("/festoffers")
-                }
-              >
-                Festival Offers
-              </Link>
-              <Link
-                to="/rates"
-                onClick={handleItemClick}
-                className={isActive("/rates")}
-              >
-                Rates
-              </Link>
-              <Link
-                to="/company_info"
-                onClick={handleItemClick}
-                className={isActive("/company_info")}
-              >
-                Company Info
-              </Link>
-              {/* NEW: Add Permission (admin only) */}
-              {userRole === "admin" && (
-                <Link
-                  to="/permission"
-                  onClick={handleItemClick}
-                  className={isActive("/permission")}
-                >
-                  Settings 
-                </Link>
-              )}
-            </div>
-          )}
-        </div>
 
-        {/* Transactions Dropdown */}
-        <div
-          className="navbar-dropdown"
-          onMouseEnter={() => openDropdown("transactions")}
-          onMouseLeave={() => closeDropdown("transactions")}
-        >
-          <span className="navbar-dropdown-title">
-            TRANSACTIONS{" "}
-            <FontAwesomeIcon
-              icon={transactionsDropdownOpen ? faChevronUp : faChevronDown}
-              className="dropdown-arrow-icon"
-            />
-          </span>
-          {transactionsDropdownOpen && (
-            <div className="navbar-dropdown-content">
-              <Link
-                to="/salestable"
-                onClick={handleItemClick}
-                className={isActive("/salestable") || isActive("/sales")}
-              >
-                Sales
-              </Link>
-              <Link
-                to="/salesreturn"
-                onClick={handleItemClick}
-                className={isActive("/salesreturn")}
-              >
-                Sales Return
-              </Link>
-              <Link
-                to="/estimatetable"
-                onClick={handleItemClick}
-                className={isActive("/estimatetable") || isActive("/estimates")}
-              >
-                Estimate
-              </Link>
-              <Link
-                to="/stockEntryTable"
-                onClick={handleItemClick}
-                className={isActive("/stockEntryTable")}
-              >
-                Stock
-              </Link>
-              <Link
-                to="/paymentstable"
-                onClick={handleItemClick}
-                className={isActive("/paymentstable") || isActive("/payments")}
-              >
-                Payments
-              </Link>
-              <Link
-                to="/receiptstable"
-                onClick={handleItemClick}
-                className={isActive("/receiptstable") || isActive("/receipts")}
-              >
-                Receipts
-              </Link>
-              <Link
-                to="/purchasetable"
-                onClick={handleItemClick}
-                className={isActive("/purchasetable") || isActive("/purchase")}
-              >
-                Purchase
-              </Link>
-              <Link
-                to="/repairstable"
-                onClick={handleItemClick}
-                className={isActive("/repairstable") || isActive("/repairs")}
-              >
-                Repairs
-              </Link>
-              <Link
-                to="/orderstable"
-                onClick={handleItemClick}
-                className={isActive("/orderstable") || isActive("/orders")}
-              >
-                Orders
-              </Link>
-
-              <Link
-                to="/ledger"
-                onClick={handleItemClick}
-                className={isActive("/ledger") || isActive("/ledger")}
-              >
-                Ledger
-              </Link>
-
-              <Link
-                to="/profit-loss"
-                onClick={handleItemClick}
-                className={isActive("/profit-loss") || isActive("/profit-loss")}
-              >
-                Profit & Loss
-              </Link>
-              <Link
-                to="/balance-sheet"
-                onClick={handleItemClick}
-                className={
-                  isActive("/balance-sheet") || isActive("/balance-sheet")
-                }
-              >
-                Balance Sheet
-              </Link>
-              <Link
-                to="/trial-balance"
-                onClick={handleItemClick}
-                className={
-                  isActive("/trial-balance") || isActive("/trial-balance")
-                }
-              >
-                Trial Balance
-              </Link>
-              <Link
-                to="/urdpurchasetable"
-                onClick={handleItemClick}
-                className={
-                  isActive("/urdpurchasetable") || isActive("/urd_purchase")
-                }
-              >
-                URD Purchase
-              </Link>
-            </div>
-          )}
-        </div>
-
-        {/* Reports Dropdown */}
-        <div
-          className="navbar-dropdown"
-          onMouseEnter={() => openDropdown("reports")}
-          onMouseLeave={() => closeDropdown("reports")}
-        >
-          <span className="navbar-dropdown-title">
-            REPORTS{" "}
-            <FontAwesomeIcon
-              icon={reportsDropdownOpen ? faChevronUp : faChevronDown}
-              className="dropdown-arrow-icon"
-            />
-          </span>
-          {reportsDropdownOpen && (
-            <div className="navbar-dropdown-content">
-              <Link
-                to="/stockReport"
-                onClick={handleItemClick}
-                className={isActive("/stockReport")}
-              >
-                Stock Report
-              </Link>
-              <Link
-                to="/salesReport"
-                onClick={handleItemClick}
-                className={isActive("/salesReport")}
-              >
-                Sales Report
-              </Link>
-              <Link
-                to="/salesBalanceReport"
-                onClick={handleItemClick}
-                className={isActive("/salesBalanceReport")}
-              >
-                Sales Balance Report
-              </Link>
-              <Link
-                to="/estimateReport"
-                onClick={handleItemClick}
-                className={isActive("/estimateReport")}
-              >
-                Estimate Report
-              </Link>
-              <Link
-                to="/purchaseReport"
-                onClick={handleItemClick}
-                className={isActive("/purchaseReport")}
-              >
-                Purchase Report
-              </Link>
-              <Link
-                to="/purchaseBalanceReport"
-                onClick={handleItemClick}
-                className={isActive("/purchaseBalanceReport")}
-              >
-                Purchase Balance Report
-              </Link>
-              <Link
-                to="/repairsReport"
-                onClick={handleItemClick}
-                className={isActive("/repairsReport")}
-              >
-                Repairs Report
-              </Link>
-              <Link
-                to="/urdPurchaseReport"
-                onClick={handleItemClick}
-                className={isActive("/urdPurchaseReport")}
-              >
-                URDPurchase Report
-              </Link>
-              <Link
-                to="/ratesdata"
-                onClick={handleItemClick}
-                className={isActive("/ratesdata")}
-              >
-                Rates Report
-              </Link>
-              {/* <Link to="/barcodeprinting" onClick={handleItemClick} className={isActive('/barcodeprinting')}>Barcode Printing Report</Link> */}
-
-              <Link
-                to="/itemsales"
-                onClick={handleItemClick}
-                className={isActive("/itemsales")}
-              >
-                Item Sale Report
-              </Link>
-              <Link
-                to="/weightcategory"
-                onClick={handleItemClick}
-                className={isActive("/weightcategory")}
-              >
-                Category By Weight
-              </Link>
-            </div>
-          )}
-        </div>
-
-        {/* Utility/Settings Dropdown */}
-        {/* <div
-          className="navbar-dropdown"
-          onMouseEnter={() => toggleDropdown('utility')}
-          onMouseLeave={() => toggleDropdown('utility')}
-        >
-          <span className="navbar-dropdown-title">
-            UTILITY/SETTINGS{' '}
-            <FontAwesomeIcon
-              icon={utilityDropdownOpen ? faChevronUp : faChevronDown}
-              className="dropdown-arrow-icon"
-            />
-          </span>
-          {utilityDropdownOpen && (
-            <div className="navbar-dropdown-content">
-              <Link to="/invoice" onClick={handleItemClick} className={isActive('/invoice')}>Invoice</Link>
-            </div>
-          )}
-        </div> */}
+        {Object.keys(MENUS).map(renderMenu)}
 
         <div>
           <span>
-            {(location.pathname === "/sales" ||
-              location.pathname === "/salestable") && (
-              <h1 className="path-heading">SALES</h1>
-            )}
-            {(location.pathname === "/purchase" ||
-              location.pathname === "/purchasetable") && (
-              <h1 className="path-heading">PURCHASE</h1>
-            )}
-            {(location.pathname === "/subcategory" ||
-              location.pathname === "/subcategorytable") && (
-              <h1 className="path-heading">SUB CATEGORY</h1>
-            )}
-            {(location.pathname === "/festoffers" ||
-              location.pathname === "/festofferstable") && (
-              <h1 className="path-heading">FESTIVAL OFFERS</h1>
-            )}
-            {location.pathname === "/salesreturn" && (
-              <h1 className="path-heading">SALES RETURN</h1>
-            )}
-            {(location.pathname === "/estimates" ||
-              location.pathname === "/estimatetable") && (
-              <h1 className="path-heading">ESTIMATE</h1>
-            )}
-            {(location.pathname === "/payments" ||
-              location.pathname === "/paymentstable") && (
-              <h1 className="path-heading">PAYMENTS</h1>
-            )}
-            {(location.pathname === "/receipts" ||
-              location.pathname === "/receiptstable") && (
-              <h1 className="path-heading">RECEIPTS</h1>
-            )}
-            {(location.pathname === "/repairs" ||
-              location.pathname === "/repairstable") && (
-              <h1 className="path-heading">REPAIRS</h1>
-            )}
-            {(location.pathname === "/urd_purchase" ||
-              location.pathname === "/urdpurchasetable") && (
-              <h1 className="path-heading">URD PURCHASE</h1>
-            )}
-            {(location.pathname === "/orders" ||
-              location.pathname === "/orderstable") && (
-              <h1 className="path-heading">ORDERS</h1>
-            )}
-            {(location.pathname === "/customermaster" ||
-              location.pathname === "/customerstable") && (
-              <h1 className="path-heading">CUSTOMERS</h1>
-            )}
-            {(location.pathname === "/suppliermaster" ||
-              location.pathname === "/suppliertable") && (
-              <h1 className="path-heading">SUPPLIERS</h1>
-            )}
-            {(location.pathname === "/itemmaster" ||
-              location.pathname === "/itemmastertable") && (
-              <h1 className="path-heading">CATEGORY</h1>
-            )}
-            {location.pathname === "/purity" && (
-              <h1 className="path-heading">PURITY</h1>
-            )}
-            {location.pathname === "/metaltype" && (
-              <h1 className="path-heading">METAL TYPE</h1>
-            )}
-            {location.pathname === "/designmaster" && (
-              <h1 className="path-heading">DESIGN MASTER</h1>
-            )}
-            {(location.pathname === "/accounts" ||
-              location.pathname === "/accountstable") && (
-              <h1 className="path-heading">ACCOUNTS</h1>
-            )}
-            {(location.pathname === "/workermaster" ||
-              location.pathname === "/workerstable") && (
-              <h1 className="path-heading">WORKERS</h1>
-            )}
-            {location.pathname === "/rates" && (
-              <h1 className="path-heading">RATES</h1>
-            )}
-            {location.pathname === "/company_info" && (
-              <h1 className="path-heading">COMPANY INFO</h1>
-            )}
-            {/* NEW: Permission heading */}
-            {location.pathname === "/permission" && (
-              <h1 className="path-heading">PERMISSION</h1>
-            )}
-            {location.pathname === "/stockEntryTable" && (
-              <h1 className="path-heading">STOCK</h1>
-            )}
-            {(location.pathname === "/usertable" ||
-              location.pathname === "/usermaster") && (
-              <h1 className="path-heading">USER</h1>
+            {HEADINGS[location.pathname] && (
+              <h1 className="path-heading">{HEADINGS[location.pathname]}</h1>
             )}
           </span>
         </div>
       </nav>
+
       <div className="username">{userName}</div>
       <div className="navbar-logout">
         <button className="logout-button" onClick={handleLogout}>

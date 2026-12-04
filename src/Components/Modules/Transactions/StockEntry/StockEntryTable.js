@@ -1,10 +1,9 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-// import DataTable from "../../../Pages/InputField/DataTable"; 
 import DataTable from "./DataTable";
 import { FaEdit, FaTrash, FaEye } from "react-icons/fa";
 import { Button, Row, Col } from "react-bootstrap";
-import InputField from "../../../Modules/Masters/ItemMaster/Inputfield"; // Assuming you have this reusable input field component
+import InputField from "../../../Modules/Masters/ItemMaster/Inputfield";
 import "./StockEntryTable.css";
 import StoneDetailsModal from "./StoneDetailsModal";
 import baseURL from "../../../../Url/NodeBaseURL";
@@ -13,24 +12,39 @@ import Modal from "react-bootstrap/Modal";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import JsBarcode from "jsbarcode";
+import usePermission from "../../../../Components/hooks/usePermissions";
 
 const StockEntryTable = (selectedProduct) => {
   const navigate = useNavigate();
-  const [data, setData] = useState([]); // State to store fetched table data
-  const [isEditMode, setIsEditMode] = useState(false); // State to toggle form visibility
-  const [formData, setFormData] = useState({}); // State to store the form data
+  const [data, setData] = useState([]);
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [formData, setFormData] = useState({});
   const [subCategories, setSubCategories] = useState([]);
-  const handleCloseModal = () => setShowModal(false);
   const [designOptions, setdesignOptions] = useState([]);
   const [purityOptions, setPurityOptions] = useState([]);
   const [selectedRow, setSelectedRow] = useState(null);
   const [showViewModal, setShowViewModal] = useState(false);
+  const [productOptions, setProductOptions] = useState([]);
+  const [showModal, setShowModal] = useState(false);
+  const [isFormVisible, setFormVisible] = useState(true);
+
+  // Role-based permissions for Stock module
+  const {
+    canView,
+    canCreate,
+    canEdit,
+    canDelete,
+    loading: permissionLoading,
+  } = usePermission("stock");
+
   const [rates, setRates] = useState({
     rate_24crt: "",
     rate_22crt: "",
     rate_18crt: "",
     rate_16crt: "",
   });
+
+  // --- Existing Data Fetching & Calculation Effects ---
 
   useEffect(() => {
     const fetchCurrentRates = async () => {
@@ -45,7 +59,6 @@ const StockEntryTable = (selectedProduct) => {
         };
         setRates(newRates);
 
-        // Update form data based on metal type
         const metalType = formData.metal_type?.toLowerCase();
 
         setFormData((prev) => ({
@@ -71,11 +84,10 @@ const StockEntryTable = (selectedProduct) => {
     }
 
     const purityValue = parseFloat(formData.Purity);
-    const baseRate = parseFloat(formData.rate_24k); // 24K base rate
+    const baseRate = parseFloat(formData.rate_24k);
 
     if (!isNaN(purityValue) && !isNaN(baseRate)) {
       const calculatedRate = ((purityValue / 100) * baseRate).toFixed(2);
-
       setFormData((prev) => ({
         ...prev,
         rate: calculatedRate,
@@ -91,9 +103,7 @@ const StockEntryTable = (selectedProduct) => {
   useEffect(() => {
     fetch(`${baseURL}/get/opening-tags-entry`)
       .then((response) => {
-        if (!response.ok) {
-          throw new Error("Failed to fetch stock entries");
-        }
+        if (!response.ok) throw new Error("Failed to fetch stock entries");
         return response.json();
       })
       .then((data) => {
@@ -107,21 +117,6 @@ const StockEntryTable = (selectedProduct) => {
       });
   }, []);
 
-  const handleView = (row) => {
-    setSelectedRow(row);
-    setShowViewModal(true);
-  };
-
-  const handleCloseViewModal = () => {
-    setShowViewModal(false);
-    setSelectedRow(null);
-  };
-
-  const handleEdit = (rowData) => {
-    setFormData(rowData); // Populate the form with the row data
-    setIsEditMode(true); // Show the form
-  };
-
   useEffect(() => {
     const grossWeight = parseFloat(formData.Gross_Weight) || 0;
     const stonesWeight = parseFloat(formData.Stones_Weight) || 0;
@@ -129,7 +124,7 @@ const StockEntryTable = (selectedProduct) => {
 
     setFormData((prev) => ({
       ...prev,
-      Weight_BW: weightBW.toFixed(2), // Ensures two decimal places
+      Weight_BW: weightBW.toFixed(2),
     }));
   }, [formData.Gross_Weight, formData.Stones_Weight]);
 
@@ -172,43 +167,29 @@ const StockEntryTable = (selectedProduct) => {
     const purMakingCharges = parseFloat(formData.pur_Making_Charges) || 0;
     const purRate = parseFloat(formData.pur_rate_cut) || 0;
 
-    /* ======================
-       SELLING MAKING CHARGES
-    ====================== */
-
     if (formData.Making_Charges_On === "MC / Gram") {
       const calculatedMakingCharges = totalWeight * mcPerGram;
-
       setFormData((prev) => ({
         ...prev,
         Making_Charges: calculatedMakingCharges.toFixed(2),
       }));
     } else if (formData.Making_Charges_On === "MC / Piece") {
       const calculatedMcPerGram = totalWeight ? makingCharges / totalWeight : 0;
-
       setFormData((prev) => ({
         ...prev,
         MC_Per_Gram: calculatedMcPerGram.toFixed(2),
       }));
     } else if (formData.Making_Charges_On === "MC %") {
-      // rateAmount = rate × total weight
       const rateAmount = rate * totalWeight;
-
       const calculatedMakingCharges = (mcPerGram * rateAmount) / 100;
-
       setFormData((prev) => ({
         ...prev,
         Making_Charges: calculatedMakingCharges.toFixed(2),
       }));
     }
 
-    /* ======================
-       PURCHASE MAKING CHARGES
-    ====================== */
-
     if (formData.pur_Making_Charges_On === "MC / Gram") {
       const calculatedMakingCharges = purTotalWeight * purMcPerGram;
-
       setFormData((prev) => ({
         ...prev,
         pur_Making_Charges: calculatedMakingCharges.toFixed(2),
@@ -217,16 +198,13 @@ const StockEntryTable = (selectedProduct) => {
       const calculatedMcPerGram = purTotalWeight
         ? purMakingCharges / purTotalWeight
         : 0;
-
       setFormData((prev) => ({
         ...prev,
         pur_MC_Per_Gram: calculatedMcPerGram.toFixed(2),
       }));
     } else if (formData.pur_Making_Charges_On === "MC %") {
       const rateAmount = purRate * purTotalWeight;
-
       const calculatedMakingCharges = (purMcPerGram * rateAmount) / 100;
-
       setFormData((prev) => ({
         ...prev,
         pur_Making_Charges: calculatedMakingCharges.toFixed(2),
@@ -240,16 +218,9 @@ const StockEntryTable = (selectedProduct) => {
     const stonesPrice = parseFloat(formData.Stones_Price) || 0;
     const makingCharges = parseFloat(formData.Making_Charges) || 0;
 
-    // Step 1: Base amount
     const baseAmount = rate * weight + stonesPrice + makingCharges;
-
-    // Step 2: Extract tax percentage from string like "03% GST"
     const taxPercent = parseFloat(formData.tax) || 0;
-
-    // Step 3: Calculate tax amount
     const taxAmt = (baseAmount * taxPercent) / 100;
-
-    // Step 4: Final total
     const totalPrice = baseAmount + taxAmt;
 
     setFormData((prev) => ({
@@ -274,262 +245,6 @@ const StockEntryTable = (selectedProduct) => {
     formData.TotalWeight_AW,
   ]);
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    // 🔹 Exclude rate_24k before sending
-    const payload = { ...formData };
-    delete payload.rate_24k; // Remove rate_24k
-
-    fetch(`${baseURL}/update/opening-tags-entry/${formData.opentag_id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload), // send payload without rate_24k
-    })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Failed to update the record");
-        }
-        return response.json();
-      })
-      .then(() => {
-        alert("Stock updated successfully");
-
-        // 🔹 Generate & Download PDF AFTER update
-        generateAndDownloadPDF(formData);
-
-        setIsEditMode(false);
-
-        // 🔹 Refresh table data
-        setData((prevData) =>
-          prevData.map((item) =>
-            item.opentag_id === formData.opentag_id ? formData : item,
-          ),
-        );
-      })
-      .catch((error) => {
-        console.error("Error updating record:", error);
-      });
-  };
-
-  const generateAndDownloadPDF = async (data) => {
-    const doc = new jsPDF({
-      orientation: "landscape",
-      unit: "mm",
-      format: [65, 16],
-    });
-
-    const isByWeight = data.Pricing === "By Weight";
-
-    try {
-      const qrImageData = await QRCode.toDataURL(
-        [
-          `TAG: ${data.PCode_BarCode}`,
-          `TOPS ${data.printing_purity}`,
-          `NT WT: ${data.TotalWeight_AW}`,
-          `MRP: ${data.total_price}`,
-        ].join("\n"),
-        { margin: 0 },
-      );
-
-      /* ---------- LEFT PRODUCT DETAILS ---------- */
-      let startX = 2;
-      let startY = 4;
-      let lineGap = 3.2;
-      let currentY = startY;
-
-      doc.setFont("helvetica", "bold");
-
-      // TAG
-      doc.setFontSize(8.0);
-      doc.text(`TAG: ${data.PCode_BarCode}`, startX, currentY);
-      currentY += lineGap;
-
-      if (isByWeight) {
-        // TOPS
-        doc.text(`${data.sub_category}`, startX, currentY);
-        // doc.text(`${data.sub_category} ${data.printing_purity}`, startX, currentY);
-        currentY += lineGap;
-
-        // 🔽 NT WT (slightly smaller)
-        doc.setFontSize(8.0);
-        doc.text("NT WT:", startX, currentY);
-        doc.text(`${data.TotalWeight_AW}`, startX + 12, currentY); // move value right
-        currentY += lineGap;
-      }
-
-      // 🔥 MRP (bigger)
-      doc.setFontSize(8.0);
-      doc.text("MRP:", startX, currentY);
-      doc.text(`${data.total_price}`, startX + 11, currentY); // move value right
-
-      /* ---------- QR CODE (RIGHT TOP) ---------- */
-      const qrX = 35;
-      const qrY = 2;
-      const qrSize = 7;
-
-      // ➡️ Move everything to the right by this amount
-      const moveRight = 6; // adjust: 4, 6, 8 etc.
-
-      // QR Image
-      doc.addImage(qrImageData, "PNG", qrX + moveRight, qrY, qrSize, qrSize);
-
-      /* ---------- TEXT BELOW QR ---------- */
-      doc.setFont("helvetica", "bold");
-
-      // O/N text (keeps alignment with QR)
-      doc.setFontSize(4.2);
-      doc.text("O/N:", qrX + moveRight, qrY + qrSize + 2);
-
-      // 🔼 Shop name – move left
-      doc.setFontSize(6.0);
-      doc.text(
-        "NEW FRIENDS JEWELLERS",
-        qrX - 2, // ⬅️ move left (adjust 2–6 if needed)
-        qrY + qrSize + 4.5,
-      );
-
-      /* ---------- SAVE ---------- */
-      const pdfBlob = doc.output("blob");
-      await handleSavePDFToServer(pdfBlob, data.PCode_BarCode);
-    } catch (error) {
-      console.error("PDF Error:", error);
-    }
-  };
-
-  const handleSavePDFToServer = async (pdfBlob, pcode) => {
-    const formData = new FormData();
-    formData.append("invoice", pdfBlob, `${pcode}.pdf`);
-
-    try {
-      const response = await fetch(`${baseURL}/upload-invoice`, {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to upload invoice");
-      }
-
-      console.log(`Tag PDF ${pcode} saved on server`);
-    } catch (error) {
-      console.error("Error uploading tag PDF:", error);
-    }
-  };
-
-  const totalGrossWt = React.useMemo(() => {
-  return data.reduce(
-    (sum, row) => sum + Number(row.Gross_Weight || 0),
-    0
-  );
-}, [data]);
-
-const totalNetWt = React.useMemo(() => {
-  return data.reduce(
-    (sum, row) => sum + Number(row.TotalWeight_AW || 0),
-    0
-  );
-}, [data]);
-
-
-  const columns = React.useMemo(
-    () => [
-      {
-        Header: "S No.",
-        Cell: ({ row }) => row.index + 1, // Generate a sequential number based on the row index
-      },
-      {
-        Header: "Date",
-        accessor: "date",
-        Cell: ({ value }) => {
-          if (!value) return "";
-          const date = new Date(value);
-          const day = String(date.getDate()).padStart(2, "0");
-          const month = String(date.getMonth() + 1).padStart(2, "0"); // Months are 0-based
-          const year = date.getFullYear();
-          return `${day}-${month}-${year}`;
-        },
-      },
-      { Header: "Category", accessor: "category" },
-      { Header: "Sub Category", accessor: "sub_category" },
-      { Header: "Product Design Name", accessor: "design_master" },
-      { Header: "Barcode", accessor: "PCode_BarCode" },
-      { Header: "Gross Wt", accessor: "Gross_Weight" },
-      // { Header: 'Stones Wt', accessor: 'Stones_Weight' },
-      // { Header: 'Wasatage%', accessor: 'Wastage_Percentage' },
-      { Header: "Net Wt", accessor: "TotalWeight_AW" },
-      { Header: "MC", accessor: "Making_Charges" },
-      { Header: "Rate", accessor: "rate" },
-      { Header: "Total Amt", accessor: "total_price" },
-      { Header: "Status", accessor: "Status" },
-      {
-        Header: "Barcode",
-        Cell: ({ row }) => (
-          <a
-            href={`${baseURL}/invoices/${row.original.PCode_BarCode}.pdf`} // Fetch from backend
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ textDecoration: "none" }}
-          >
-            📝 View
-          </a>
-        ),
-      },
-      {
-        Header: "Action",
-        Cell: ({ row }) => (
-          <div className="d-flex align-items-center">
-            <FaEye
-              style={{ cursor: "pointer", color: "green" }}
-              onClick={() => handleView(row.original)}
-            />
-            <FaEdit
-              style={{
-                cursor: "pointer",
-                marginLeft: "10px",
-                color: "blue",
-              }}
-              onClick={() => handleEdit(row.original)}
-            />
-            <FaTrash
-              style={{
-                cursor: "pointer",
-                marginLeft: "10px",
-                color: "red",
-              }}
-              onClick={() => handleDelete(row.original.opentag_id)}
-            />
-          </div>
-        ),
-      },
-    ],
-    [],
-  );
-
-  const handleDelete = async (id) => {
-    console.log("Deleting ID:", id); // Confirming ID before sending request
-    const url = `${baseURL}/delete/opening-tags-entry/${id}`;
-    console.log("DELETE Request URL:", url);
-
-    if (window.confirm("Are you sure you want to delete this record?")) {
-      try {
-        const response = await axios.delete(url);
-        alert(response.data.message);
-        window.location.reload();
-      } catch (error) {
-        console.error(
-          "Error deleting record:",
-          error.response?.data || error.message,
-        );
-        alert("Failed to delete record.");
-      }
-    }
-  };
-
-  const [productOptions, setProductOptions] = useState([]);
-  const [showModal, setShowModal] = useState(false);
-  const handleOpenModal = () => setShowModal(true);
-  // Fetch product options for P ID dropdown (product_id)
   useEffect(() => {
     axios
       .get(`${baseURL}/get/products`)
@@ -554,7 +269,7 @@ const totalNetWt = React.useMemo(() => {
         ...prevData,
         Making_Charges_On: "MC %",
         MC_Per_Gram_Label: "MC%",
-        Making_Charges: "", // Reset field when hidden
+        Making_Charges: "",
       }));
     } else if (isSilverCategory) {
       setFormData((prevData) => ({
@@ -570,6 +285,98 @@ const totalNetWt = React.useMemo(() => {
     }
   }, [formData.category]);
 
+  useEffect(() => {
+    const fetchDesignMaster = async () => {
+      try {
+        const response = await axios.get(`${baseURL}/designmaster`);
+        const designMasters = response.data.map((item) => ({
+          value: item.design_name,
+          label: item.design_name,
+          id: item.design_id,
+        }));
+        setdesignOptions(designMasters);
+      } catch (error) {
+        console.error("Error fetching design masters:", error);
+      }
+    };
+
+    fetchDesignMaster();
+  }, []);
+
+  useEffect(() => {
+    const fetchPurity = async () => {
+      try {
+        const response = await axios.get(`${baseURL}/purity`);
+        const filteredPurity = response.data.filter(
+          (item) =>
+            item.metal.toLowerCase() === formData.metal_type.toLowerCase(),
+        );
+        setPurityOptions(filteredPurity);
+
+        if (formData.metal_type.toLowerCase() === "gold") {
+          const defaultOption = filteredPurity.find((option) =>
+            ["22k", "22 kt", "22"].some((match) =>
+              option.name.toLowerCase().includes(match),
+            ),
+          );
+          if (defaultOption) {
+            setFormData((prevFormData) => ({
+              ...prevFormData,
+              purity: defaultOption.name,
+            }));
+          }
+        } else if (formData.metal_type.toLowerCase() === "silver") {
+          const defaultOption = filteredPurity.find((option) =>
+            ["22k", "22 kt", "22"].some((match) =>
+              option.name.toLowerCase().includes(match),
+            ),
+          );
+          if (defaultOption) {
+            setFormData((prevFormData) => ({
+              ...prevFormData,
+              purity: defaultOption.name,
+            }));
+          }
+        }
+      } catch (error) {
+        console.error("Error fetching data:", error);
+      }
+    };
+
+    if (formData.metal_type) {
+      fetchPurity();
+    }
+  }, [formData.metal_type]);
+
+  // --- Handlers ---
+
+  const handleView = (row) => {
+    setSelectedRow(row);
+    setShowViewModal(true);
+  };
+
+  const handleCloseViewModal = () => {
+    setShowViewModal(false);
+    setSelectedRow(null);
+  };
+
+  const handleEdit = (rowData) => {
+    if (!canEdit) return; // Permission check
+    setFormData(rowData);
+    setIsEditMode(true);
+  };
+
+  const handleCloseModal = () => setShowModal(false);
+  const handleOpenModal = () => setShowModal(true);
+
+  const handleUpdateStoneDetails = (totalWeight, totalPrice) => {
+    setFormData({
+      ...formData,
+      Stones_Weight: totalWeight.toFixed(2),
+      Stones_Price: totalPrice.toFixed(2),
+    });
+  };
+
   const handleChange = async (fieldOrEvent, valueArg) => {
     let field, value;
     if (fieldOrEvent && fieldOrEvent.target) {
@@ -582,18 +389,16 @@ const totalNetWt = React.useMemo(() => {
     setFormData((prevData) => {
       let updatedData = { ...prevData, [field]: value };
 
-      // Update MC field only if Making_Charges_On is "MC / Gram" or "MC / Piece"
       if (field === "Making_Charges_On") {
         if (value === "MC / Gram" || value === "MC / Piece") {
           updatedData.Making_Charges = prevData.Making_Charges || "";
         } else {
-          updatedData.Making_Charges = ""; // Hide field
+          updatedData.Making_Charges = "";
         }
       }
 
-      // Update MC_Per_Gram_Label when Making_Charges_On changes
       if (field === "Making_Charges_On") {
-        let newLabel = "MC/Gm"; // Default
+        let newLabel = "MC/Gm";
         if (value === "MC %") newLabel = "MC%";
         else if (value === "MC / Gram") newLabel = "MC/Gm";
         else if (value === "MC / Piece") newLabel = "MC/Gm";
@@ -601,7 +406,6 @@ const totalNetWt = React.useMemo(() => {
         updatedData.MC_Per_Gram_Label = newLabel;
       }
 
-      // --- Calculate Stones Price ---
       if (field === "Stones_Weight" || field === "stone_price_per_carat") {
         const stoneWeight =
           parseFloat(
@@ -621,7 +425,6 @@ const totalNetWt = React.useMemo(() => {
         }
       }
 
-      // --- Recalculate Weight BW ---
       if (
         field === "Gross_Weight" ||
         field === "Stones_Weight" ||
@@ -629,7 +432,6 @@ const totalNetWt = React.useMemo(() => {
       ) {
         const grossWt = parseFloat(updatedData.Gross_Weight) || 0;
         const stonesWt = parseFloat(updatedData.Stones_Weight) || 0;
-        // Use deduct_st_Wt value if available; default to "yes" if not set.
         const deductOption = updatedData.deduct_st_Wt
           ? updatedData.deduct_st_Wt.toLowerCase()
           : "yes";
@@ -643,7 +445,6 @@ const totalNetWt = React.useMemo(() => {
       return updatedData;
     });
 
-    // --- Handle Category Change ---
     if (field === "category") {
       setFormData((prevData) => ({
         ...prevData,
@@ -652,7 +453,6 @@ const totalNetWt = React.useMemo(() => {
       return;
     }
 
-    // --- Handle Sub-Category Change and Fetch Prefix/PCode_BarCode ---
     if (field === "sub_category") {
       const selectedCategory = subCategories.find(
         (category) => category.subcategory_id === parseInt(value),
@@ -697,96 +497,254 @@ const totalNetWt = React.useMemo(() => {
     }
   };
 
-  const handleUpdateStoneDetails = (totalWeight, totalPrice) => {
-    setFormData({
-      ...formData,
-      Stones_Weight: totalWeight.toFixed(2),
-      Stones_Price: totalPrice.toFixed(2),
-    });
-  };
-  const [isFormVisible, setFormVisible] = useState(true);
-  const updateField = (field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
-  };
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!canEdit) return; // Permission check
 
-  useEffect(() => {
-    const fetchDesignMaster = async () => {
-      try {
-        const response = await axios.get(`${baseURL}/designmaster`);
-        const designMasters = response.data.map((item) => {
-          console.log("Design ID:", item.design_id); // Log design_id
-          return {
-            value: item.design_name, // Assuming the column name is "design_name"
-            label: item.design_name,
-            id: item.design_id, // Assuming the column name is "design_id"
-          };
-        });
-        setdesignOptions(designMasters);
-      } catch (error) {
-        console.error("Error fetching design masters:", error);
-      }
-    };
+    const payload = { ...formData };
+    delete payload.rate_24k;
 
-    fetchDesignMaster();
-  }, []);
-
-  useEffect(() => {
-    const fetchPurity = async () => {
-      try {
-        const response = await axios.get(`${baseURL}/purity`);
-        const filteredPurity = response.data.filter(
-          (item) =>
-            item.metal.toLowerCase() === formData.metal_type.toLowerCase(),
+    fetch(`${baseURL}/update/opening-tags-entry/${formData.opentag_id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error("Failed to update the record");
+        return response.json();
+      })
+      .then(() => {
+        alert("Stock updated successfully");
+        generateAndDownloadPDF(formData);
+        setIsEditMode(false);
+        setData((prevData) =>
+          prevData.map((item) =>
+            item.opentag_id === formData.opentag_id ? formData : item,
+          ),
         );
-        setPurityOptions(filteredPurity);
-
-        console.log("Purity=", filteredPurity);
-
-        // Set the default option based on metal type
-        if (formData.metal_type.toLowerCase() === "gold") {
-          const defaultOption = filteredPurity.find((option) =>
-            ["22k", "22 kt", "22"].some((match) =>
-              option.name.toLowerCase().includes(match),
-            ),
-          );
-          if (defaultOption) {
-            setFormData((prevFormData) => ({
-              ...prevFormData,
-              purity: defaultOption.name, // Adjust based on your form data structure
-            }));
-          }
-        } else if (formData.metal_type.toLowerCase() === "silver") {
-          const defaultOption = filteredPurity.find((option) =>
-            ["22k", "22 kt", "22"].some((match) =>
-              option.name.toLowerCase().includes(match),
-            ),
-          );
-          if (defaultOption) {
-            setFormData((prevFormData) => ({
-              ...prevFormData,
-              purity: defaultOption.name, // Adjust based on your form data structure
-            }));
-          }
-        }
-      } catch (error) {
-        console.error("Error fetching data:", error);
-      }
-    };
-
-    if (formData.metal_type) {
-      fetchPurity();
-    }
-  }, [formData.metal_type]);
-
-  const handleBack = () => {
-    console.log("Navigating to /stockEntryTable");
-    navigate("/stockEntryTable");
+      })
+      .catch((error) => {
+        console.error("Error updating record:", error);
+      });
   };
+
+  const handleDelete = async (id) => {
+    if (!canDelete) return; // Permission check
+    const url = `${baseURL}/delete/opening-tags-entry/${id}`;
+    if (window.confirm("Are you sure you want to delete this record?")) {
+      try {
+        const response = await axios.delete(url);
+        alert(response.data.message);
+        window.location.reload();
+      } catch (error) {
+        console.error(
+          "Error deleting record:",
+          error.response?.data || error.message,
+        );
+        alert("Failed to delete record.");
+      }
+    }
+  };
+
   const handleCancel = () => {
-    setFormVisible(false); // Hide the form when the cancel button is clicked
-    // navigate("/stockEntryTable");
+    setFormVisible(false);
     window.location.reload();
   };
+
+  const generateAndDownloadPDF = async (data) => {
+    const doc = new jsPDF({
+      orientation: "landscape",
+      unit: "mm",
+      format: [65, 16],
+    });
+
+    const isByWeight = data.Pricing === "By Weight";
+
+    try {
+      const qrImageData = await QRCode.toDataURL(
+        [
+          `TAG: ${data.PCode_BarCode}`,
+          `TOPS ${data.printing_purity}`,
+          `NT WT: ${data.TotalWeight_AW}`,
+          `MRP: ${data.total_price}`,
+        ].join("\n"),
+        { margin: 0 },
+      );
+
+      let startX = 2;
+      let startY = 4;
+      let lineGap = 3.2;
+      let currentY = startY;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.0);
+      doc.text(`TAG: ${data.PCode_BarCode}`, startX, currentY);
+      currentY += lineGap;
+
+      if (isByWeight) {
+        doc.text(`${data.sub_category}`, startX, currentY);
+        currentY += lineGap;
+        doc.setFontSize(8.0);
+        doc.text("NT WT:", startX, currentY);
+        doc.text(`${data.TotalWeight_AW}`, startX + 12, currentY);
+        currentY += lineGap;
+      }
+
+      doc.setFontSize(8.0);
+      doc.text("MRP:", startX, currentY);
+      doc.text(`${data.total_price}`, startX + 11, currentY);
+
+      const qrX = 35;
+      const qrY = 2;
+      const qrSize = 7;
+      const moveRight = 6;
+
+      doc.addImage(qrImageData, "PNG", qrX + moveRight, qrY, qrSize, qrSize);
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(4.2);
+      doc.text("O/N:", qrX + moveRight, qrY + qrSize + 2);
+
+      doc.setFontSize(6.0);
+      doc.text("NEW FRIENDS JEWELLERS", qrX - 2, qrY + qrSize + 4.5);
+
+      const pdfBlob = doc.output("blob");
+      await handleSavePDFToServer(pdfBlob, data.PCode_BarCode);
+    } catch (error) {
+      console.error("PDF Error:", error);
+    }
+  };
+
+  const handleSavePDFToServer = async (pdfBlob, pcode) => {
+    const formData = new FormData();
+    formData.append("invoice", pdfBlob, `${pcode}.pdf`);
+    try {
+      const response = await fetch(`${baseURL}/upload-invoice`, {
+        method: "POST",
+        body: formData,
+      });
+      if (!response.ok) throw new Error("Failed to upload invoice");
+    } catch (error) {
+      console.error("Error uploading tag PDF:", error);
+    }
+  };
+
+  const totalGrossWt = useMemo(() => {
+    return data.reduce(
+      (sum, row) => sum + Number(row.Gross_Weight || 0),
+      0
+    );
+  }, [data]);
+
+  const totalNetWt = useMemo(() => {
+    return data.reduce(
+      (sum, row) => sum + Number(row.TotalWeight_AW || 0),
+      0
+    );
+  }, [data]);
+
+  const columns = useMemo(() => {
+    const baseColumns = [
+      {
+        Header: "S No.",
+        Cell: ({ row }) => row.index + 1,
+      },
+      {
+        Header: "Date",
+        accessor: "date",
+        Cell: ({ value }) => {
+          if (!value) return "";
+          const date = new Date(value);
+          const day = String(date.getDate()).padStart(2, "0");
+          const month = String(date.getMonth() + 1).padStart(2, "0");
+          const year = date.getFullYear();
+          return `${day}-${month}-${year}`;
+        },
+      },
+      { Header: "Category", accessor: "category" },
+      { Header: "Sub Category", accessor: "sub_category" },
+      { Header: "Product Design Name", accessor: "design_master" },
+      { Header: "Barcode", accessor: "PCode_BarCode" },
+      { Header: "Gross Wt", accessor: "Gross_Weight" },
+      { Header: "Net Wt", accessor: "TotalWeight_AW" },
+      { Header: "MC", accessor: "Making_Charges" },
+      { Header: "Rate", accessor: "rate" },
+      { Header: "Total Amt", accessor: "total_price" },
+      { Header: "Status", accessor: "Status" },
+      {
+        Header: "Barcode",
+        Cell: ({ row }) => (
+          <a
+            href={`${baseURL}/invoices/${row.original.PCode_BarCode}.pdf`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ textDecoration: "none" }}
+          >
+            📝 View
+          </a>
+        ),
+      },
+    ];
+
+    // Actions column: only show if any action is allowed
+    if (canView || canEdit || canDelete) {
+      baseColumns.push({
+        Header: "Action",
+        Cell: ({ row }) => (
+          <div className="d-flex align-items-center">
+            {canView && (
+              <FaEye
+                style={{ cursor: "pointer", color: "green" }}
+                title="View"
+                onClick={() => handleView(row.original)}
+              />
+            )}
+            {canEdit && (
+              <FaEdit
+                style={{
+                  cursor: "pointer",
+                  marginLeft: "10px",
+                  color: "blue",
+                }}
+                title="Edit"
+                onClick={() => handleEdit(row.original)}
+              />
+            )}
+            {canDelete && (
+              <FaTrash
+                style={{
+                  cursor: "pointer",
+                  marginLeft: "10px",
+                  color: "red",
+                }}
+                title="Delete"
+                onClick={() => handleDelete(row.original.opentag_id)}
+              />
+            )}
+          </div>
+        ),
+      });
+    }
+
+    return baseColumns;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canView, canEdit, canDelete]);
+
+  // Permission gates
+  if (permissionLoading) {
+    return <div style={{ padding: 20 }}>Loading permissions…</div>;
+  }
+
+  if (!canView) {
+    return (
+      <div className="main-container">
+        <div className="stockentry-table-container text-center p-5">
+          <h4>Access Denied</h4>
+          <p>You do not have permission to view Stock.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="main-container">
@@ -795,16 +753,18 @@ const totalNetWt = React.useMemo(() => {
           <Row className="mb-3">
             <Col className="d-flex justify-content-between align-items-center">
               <h3>Stock</h3>
-              {/* <Button
-                className="create_but"
-                onClick={() => navigate('/stockEntry')}
-                style={{ backgroundColor: '#a36e29', borderColor: '#a36e29' }}
-              >
-                + Create
-              </Button> */}
+              {/* Create button was already commented out in original code, leaving it as is but the logic is added if needed */}
+              {canCreate && (
+                <Button
+                  className="create_but"
+                  onClick={() => navigate("/stockEntry")}
+                  style={{ backgroundColor: "#a36e29", borderColor: "#a36e29", display: 'none' }}
+                >
+                  + Create
+                </Button>
+              )}
             </Col>
           </Row>
-          {/* DataTable component */}
           <DataTable columns={columns} data={[...data].reverse()} />
         </div>
       ) : (
@@ -836,14 +796,6 @@ const totalNetWt = React.useMemo(() => {
                     readOnly
                   />
                 </div>
-                {/* <div className="col-md-2">
-                <InputField
-                  label="Product Name:"
-                  name="product_Name"
-                  value={formData.product_Name}
-                  onChange={handleChange}  
-                />
-              </div> */}
                 <div className="col-md-2">
                   <InputField
                     label="Design Name"
@@ -857,20 +809,6 @@ const totalNetWt = React.useMemo(() => {
                     }))}
                   />
                 </div>
-
-                {/* <div className="col-md-2">
-                  <InputField
-                    label="Pricing:"
-                    name="Pricing"
-                    type="select"
-                    value={formData.Pricing || ''}
-                    onChange={handleChange}
-                    options={[
-                      { value: "By Weight", label: "By Weight" },
-                      { value: "By fixed", label: "By fixed" },
-                    ]}
-                  />
-                </div> */}
                 <div className="col-md-2">
                   <InputField
                     label="Pricing:"
@@ -890,19 +828,6 @@ const totalNetWt = React.useMemo(() => {
                     readOnly
                   />
                 </div>
-                {/* <div className="col-md-2">
-                  <InputField
-                    label="Purity"
-                    name="Purity"
-                    type="select"
-                    value={formData.Purity || ''}
-                    onChange={handleChange}
-                    options={purityOptions.map((option) => ({
-                      value: `${option.name} | ${option.purity}`, // Combined name and purity
-                      label: `${option.name} | ${option.purity}`,
-                    }))}
-                  />
-                </div> */}
                 <div className="col-md-2">
                   <InputField
                     label="Printing Purity"
@@ -1018,7 +943,6 @@ const totalNetWt = React.useMemo(() => {
                     onChange={handleChange}
                   />
                 </div>
-                {/* {(formData.Making_Charges_On === "MC / Gram" || formData.Making_Charges_On === "MC / Piece") && ( */}
                 <div className="col-md-2">
                   <InputField
                     label="MC"
@@ -1027,7 +951,6 @@ const totalNetWt = React.useMemo(() => {
                     onChange={handleChange}
                   />
                 </div>
-                {/* )} */}
                 <div className="col-md-2">
                   <InputField
                     label="Tax%"
@@ -1078,14 +1001,17 @@ const totalNetWt = React.useMemo(() => {
               >
                 Cancel
               </Button>
-              <Button
-                className="create_but"
-                type=""
-                variant="success"
-                style={{ backgroundColor: "#a36e29", borderColor: "#a36e29" }}
-              >
-                Update
-              </Button>
+              {/* Update button conditionally rendered based on canEdit */}
+              {canEdit && (
+                <Button
+                  className="create_but"
+                  type="submit"
+                  variant="success"
+                  style={{ backgroundColor: "#a36e29", borderColor: "#a36e29" }}
+                >
+                  Update
+                </Button>
+              )}
             </form>
           )}
         </div>
@@ -1107,191 +1033,83 @@ const totalNetWt = React.useMemo(() => {
         <Modal.Body style={{ fontSize: "13px" }}>
           {selectedRow ? (
             <>
-              {/* <div className='small'> */}
               <Row>
                 <Col md={3} style={{ whiteSpace: "nowrap" }}>
-                  <p>
-                    <strong>Supplier:</strong> {selectedRow.account_name}
-                  </p>
+                  <p><strong>Supplier:</strong> {selectedRow.account_name}</p>
                 </Col>
                 <Col md={3} style={{ whiteSpace: "nowrap" }}>
-                  <p>
-                    <strong>Category:</strong> {selectedRow.category}
-                  </p>
+                  <p><strong>Category:</strong> {selectedRow.category}</p>
                 </Col>
                 <Col md={3} style={{ whiteSpace: "nowrap" }}>
-                  <p>
-                    <strong>Sub Category:</strong> {selectedRow.sub_category}
-                  </p>
+                  <p><strong>Sub Category:</strong> {selectedRow.sub_category}</p>
                 </Col>
                 <Col md={3} style={{ whiteSpace: "nowrap" }}>
-                  <p>
-                    <strong>Design Name:</strong> {selectedRow.design_master}
-                  </p>
-                </Col>
-              </Row>
-
-              {/* Second Row: Pricing, Barcode, HUID No, Stock Point */}
-              <Row>
-                <Col md={3}>
-                  <p>
-                    <strong>Pricing:</strong> {selectedRow.Pricing}
-                  </p>
-                </Col>
-                <Col md={3}>
-                  <p>
-                    <strong>Barcode:</strong> {selectedRow.PCode_BarCode}
-                  </p>
-                </Col>
-                <Col md={3}>
-                  <p>
-                    <strong>HUID No:</strong> {selectedRow.HUID_No}
-                  </p>
-                </Col>
-                <Col md={3}>
-                  <p>
-                    <strong>Stock Point:</strong> {selectedRow.Stock_Point}
-                  </p>
+                  <p><strong>Design Name:</strong> {selectedRow.design_master}</p>
                 </Col>
               </Row>
 
               <Row>
                 <Col md={3}>
-                  <p>
-                    <strong>Gross Weight:</strong> {selectedRow.Gross_Weight}
-                  </p>
-                  <p>
-                    <strong>Stone Weight:</strong> {selectedRow.Stones_Weight}
-                  </p>
-                  <p>
-                    <strong>Wastage %:</strong> {selectedRow.Wastage_Percentage}
-                  </p>
-                  <p>
-                    <strong>Total Weight:</strong> {selectedRow.TotalWeight_AW}
-                  </p>
-                  <p>
-                    <strong>Making Charges:</strong>{" "}
-                    {selectedRow.Making_Charges}
-                  </p>
-                  <p>
-                    <strong>Status:</strong> {selectedRow.Status}
-                  </p>
-                  <p>
-                    <strong>Purity:</strong> {selectedRow.Purity}
-                  </p>
-                  <p>
-                    <strong>Metal Type:</strong> {selectedRow.metal_type}
-                  </p>
+                  <p><strong>Pricing:</strong> {selectedRow.Pricing}</p>
                 </Col>
-
                 <Col md={3}>
-                  {/* <p><strong>Prefix:</strong> {selectedRow.Prefix}</p> */}
-                  <p>
-                    <strong>Wastage On:</strong> {selectedRow.Wastage_On}
-                  </p>
-                  <p>
-                    <strong>Wastage Weight:</strong> {selectedRow.WastageWeight}
-                  </p>
-                  <p>
-                    <strong>MC Per Gram:</strong> {selectedRow.MC_Per_Gram}
-                  </p>
-                  <p>
-                    <strong>Making Charges On:</strong>{" "}
-                    {selectedRow.Making_Charges_On}
-                  </p>
-                  {/* <p><strong>Source:</strong> {selectedRow.Source}</p> */}
-                  {/* <p><strong>QR Status:</strong> {selectedRow.qr_status}</p> */}
-                  {/* <p><strong>Added At:</strong> {new Date(selectedRow.added_at).toLocaleString()}</p> */}
-                  <p>
-                    <strong>Deduct Stone Wt:</strong> {selectedRow.deduct_st_Wt}
-                  </p>
-                  <p>
-                    <strong>Size:</strong> {selectedRow.size}
-                  </p>
-                  <p>
-                    <strong>Tag ID:</strong> {selectedRow.tag_id}
-                  </p>
-                  <p>
-                    <strong>Tag Weight:</strong> {selectedRow.tag_weight}
-                  </p>
+                  <p><strong>Barcode:</strong> {selectedRow.PCode_BarCode}</p>
                 </Col>
-
                 <Col md={3}>
-                  <p>
-                    <strong>Pur. Gross Weight:</strong>{" "}
-                    {selectedRow.pur_Gross_Weight}
-                  </p>
-                  <p>
-                    <strong>Pur. Stone Weight:</strong>{" "}
-                    {selectedRow.pur_Stones_Weight}
-                  </p>
-                  <p>
-                    <strong>Pur. Deduct Stone Wt:</strong>{" "}
-                    {selectedRow.pur_deduct_st_Wt}
-                  </p>
-                  <p>
-                    <strong>Pur. Stones Price:</strong>{" "}
-                    {selectedRow.pur_Stones_Price}
-                  </p>
-                  <p>
-                    <strong>Pur. Weight BW:</strong> {selectedRow.pur_Weight_BW}
-                  </p>
-                  <p>
-                    <strong>Pur. Wastage On:</strong>{" "}
-                    {selectedRow.pur_Wastage_On}
-                  </p>
-                  <p>
-                    <strong>Pur. Wastage %:</strong>{" "}
-                    {selectedRow.pur_Wastage_Percentage}
-                  </p>
-                  <p>
-                    <strong>Pur. Wastage Weight:</strong>{" "}
-                    {selectedRow.pur_WastageWeight}
-                  </p>
-                  <p>
-                    <strong>Pur. Total Weight:</strong>{" "}
-                    {selectedRow.pur_TotalWeight_AW}
-                  </p>
+                  <p><strong>HUID No:</strong> {selectedRow.HUID_No}</p>
                 </Col>
-
                 <Col md={3}>
-                  <p>
-                    <strong>Pur. MC / Gram:</strong>{" "}
-                    {selectedRow.pur_MC_Per_Gram}
-                  </p>
-                  <p>
-                    <strong>Pur. MC Charges:</strong>{" "}
-                    {selectedRow.pur_Making_Charges}
-                  </p>
-                  {/* <p><strong>Invoice:</strong> {selectedRow.invoice}</p> */}
-                  <p>
-                    <strong>Stone Price / Carat:</strong>{" "}
-                    {selectedRow.stone_price_per_carat}
-                  </p>
-                  {/* <p><strong>Product ID:</strong> {selectedRow.product_id}</p>
-              <p><strong>Subcategory ID:</strong> {selectedRow.subcategory_id}</p> */}
-                  <p>
-                    <strong>Pcs:</strong> {selectedRow.pcs}
-                  </p>
-                  <p>
-                    <strong>Piece Cost:</strong> {selectedRow.pieace_cost}
-                  </p>
-                  <p>
-                    <strong>Selling Price:</strong> {selectedRow.selling_price}
-                  </p>
-                  <p>
-                    <strong>Tax %:</strong> {selectedRow.tax_percent}
-                  </p>
-                  <p>
-                    <strong>MRP Price:</strong> {selectedRow.mrp_price}
-                  </p>
-                  <p>
-                    <strong>Total Pcs Cost:</strong>{" "}
-                    {selectedRow.total_pcs_cost}
-                  </p>
+                  <p><strong>Stock Point:</strong> {selectedRow.Stock_Point}</p>
                 </Col>
               </Row>
-              {/* </div> */}
+
+              <Row>
+                <Col md={3}>
+                  <p><strong>Gross Weight:</strong> {selectedRow.Gross_Weight}</p>
+                  <p><strong>Stone Weight:</strong> {selectedRow.Stones_Weight}</p>
+                  <p><strong>Wastage %:</strong> {selectedRow.Wastage_Percentage}</p>
+                  <p><strong>Total Weight:</strong> {selectedRow.TotalWeight_AW}</p>
+                  <p><strong>Making Charges:</strong> {selectedRow.Making_Charges}</p>
+                  <p><strong>Status:</strong> {selectedRow.Status}</p>
+                  <p><strong>Purity:</strong> {selectedRow.Purity}</p>
+                  <p><strong>Metal Type:</strong> {selectedRow.metal_type}</p>
+                </Col>
+
+                <Col md={3}>
+                  <p><strong>Wastage On:</strong> {selectedRow.Wastage_On}</p>
+                  <p><strong>Wastage Weight:</strong> {selectedRow.WastageWeight}</p>
+                  <p><strong>MC Per Gram:</strong> {selectedRow.MC_Per_Gram}</p>
+                  <p><strong>Making Charges On:</strong> {selectedRow.Making_Charges_On}</p>
+                  <p><strong>Deduct Stone Wt:</strong> {selectedRow.deduct_st_Wt}</p>
+                  <p><strong>Size:</strong> {selectedRow.size}</p>
+                  <p><strong>Tag ID:</strong> {selectedRow.tag_id}</p>
+                  <p><strong>Tag Weight:</strong> {selectedRow.tag_weight}</p>
+                </Col>
+
+                <Col md={3}>
+                  <p><strong>Pur. Gross Weight:</strong> {selectedRow.pur_Gross_Weight}</p>
+                  <p><strong>Pur. Stone Weight:</strong> {selectedRow.pur_Stones_Weight}</p>
+                  <p><strong>Pur. Deduct Stone Wt:</strong> {selectedRow.pur_deduct_st_Wt}</p>
+                  <p><strong>Pur. Stones Price:</strong> {selectedRow.pur_Stones_Price}</p>
+                  <p><strong>Pur. Weight BW:</strong> {selectedRow.pur_Weight_BW}</p>
+                  <p><strong>Pur. Wastage On:</strong> {selectedRow.pur_Wastage_On}</p>
+                  <p><strong>Pur. Wastage %:</strong> {selectedRow.pur_Wastage_Percentage}</p>
+                  <p><strong>Pur. Wastage Weight:</strong> {selectedRow.pur_WastageWeight}</p>
+                  <p><strong>Pur. Total Weight:</strong> {selectedRow.pur_TotalWeight_AW}</p>
+                </Col>
+
+                <Col md={3}>
+                  <p><strong>Pur. MC / Gram:</strong> {selectedRow.pur_MC_Per_Gram}</p>
+                  <p><strong>Pur. MC Charges:</strong> {selectedRow.pur_Making_Charges}</p>
+                  <p><strong>Stone Price / Carat:</strong> {selectedRow.stone_price_per_carat}</p>
+                  <p><strong>Pcs:</strong> {selectedRow.pcs}</p>
+                  <p><strong>Piece Cost:</strong> {selectedRow.pieace_cost}</p>
+                  <p><strong>Selling Price:</strong> {selectedRow.selling_price}</p>
+                  <p><strong>Tax %:</strong> {selectedRow.tax_percent}</p>
+                  <p><strong>MRP Price:</strong> {selectedRow.mrp_price}</p>
+                  <p><strong>Total Pcs Cost:</strong> {selectedRow.total_pcs_cost}</p>
+                </Col>
+              </Row>
             </>
           ) : (
             <p>No data available.</p>

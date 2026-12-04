@@ -1,121 +1,176 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom'; // Import useNavigate for navigation
-import DataTable from '../../../Pages/InputField/TableLayout'; // Import the reusable DataTable component
-import { FaEdit, FaTrash, FaEye } from 'react-icons/fa';
-import { Button, Row, Col, Modal } from 'react-bootstrap'; 
-import './AccountsTable.css';
-
-import baseURL from '../../../../Url/NodeBaseURL';
+import React, { useEffect, useState, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import DataTable from "../../../Pages/InputField/TableLayout";
+import { FaEdit, FaTrash, FaEye } from "react-icons/fa";
+import { Button, Row, Col, Modal } from "react-bootstrap";
+import "./AccountsTable.css";
+import baseURL from "../../../../Url/NodeBaseURL";
+import usePermission from "../../../../Components/hooks/usePermissions";
 
 const AccountsTable = () => {
-  const navigate = useNavigate(); // Initialize navigate function
-  const [data, setData] = useState([]); // State to store accounts data
-  const [loading, setLoading] = useState(true); // State to manage loading
-  const [showModal, setShowModal] = useState(false); // State to manage modal visibility
-  const [modalData, setModalData] = useState(null); // State to store data for the modal
+  const navigate = useNavigate();
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [modalData, setModalData] = useState(null);
 
-  // Fetch accounts data from the API
+  // Role-based permissions for Accounts module
+  const {
+    canView,
+    canCreate,
+    canEdit,
+    canDelete,
+    loading: permissionLoading,
+  } = usePermission("accounts");
+
+  // Fetch accounts data
   const fetchAccounts = async () => {
     try {
       const response = await fetch(`${baseURL}/get/account-details`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch accounts data');
-      }
+      if (!response.ok) throw new Error("Failed to fetch accounts data");
       const result = await response.json();
       setData(result);
     } catch (error) {
-      console.error('Error fetching accounts data:', error.message);
+      console.error("Error fetching accounts data:", error.message);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchAccounts(); // Initial fetch when the component mounts
+    fetchAccounts();
   }, []);
 
-  const handleEdit = (id) => {
-    navigate(`/accounts/${id}`); // Navigate to the edit form with account ID
-  };
+  const handleEdit = (id) => navigate(`/accounts/${id}`);
 
   const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this account?')) {
-      try {
-        const response = await fetch(`${baseURL}/delete/account-details/${id}`, {
-          method: 'DELETE',
-        });
-        if (!response.ok) {
-          const errorText = await response.text();
-          throw new Error(`Error deleting account: ${errorText}`);
-        }
-        alert('Account deleted successfully!');
-        // Refetch data after deletion
-        fetchAccounts();
-      } catch (err) {
-        console.error('Error deleting account:', err.message);
-        alert(`Error: ${err.message}`);
+    if (!canDelete) return; // Double-check permission
+    if (!window.confirm("Are you sure you want to delete this account?")) return;
+
+    try {
+      const response = await fetch(
+        `${baseURL}/delete/account-details/${id}`,
+        { method: "DELETE" }
+      );
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Error deleting account: ${errorText}`);
       }
+      alert("Account deleted successfully!");
+      fetchAccounts();
+    } catch (err) {
+      console.error("Error deleting account:", err.message);
+      alert(`Error: ${err.message}`);
     }
   };
 
   const formatDate = (date) => {
-    if (!date) return ''; // Return an empty string if no date is provided
-
+    if (!date) return "";
     const d = new Date(date);
-    const day = String(d.getDate()).padStart(2, '0'); // Pad single digit days with 0
-    const month = String(d.getMonth() + 1).padStart(2, '0'); // Pad months with 0
+    if (isNaN(d.getTime())) return "";
+    const day = String(d.getDate()).padStart(2, "0");
+    const month = String(d.getMonth() + 1).padStart(2, "0");
     const year = d.getFullYear();
-
     return `${day}/${month}/${year}`;
   };
 
   const handleView = (rowData) => {
-    setModalData(rowData); // Set the data for the modal
-    setShowModal(true); // Open the modal
+    setModalData(rowData);
+    setShowModal(true);
   };
 
-  const columns = React.useMemo(
-    () => [
-      { Header: 'Sr. No.', Cell: ({ row }) => row.index + 1 },
-      { Header: 'Account Name', accessor: 'account_name', Cell: ({ value }) => value || 'N/A' },
-      { Header: 'Print Name', accessor: 'print_name', Cell: ({ value }) => value || 'N/A' },
-      { Header: 'Group', accessor: 'account_group', Cell: ({ value }) => value || 'N/A' },
-      { Header: 'Mobile', accessor: 'mobile', Cell: ({ value }) => value || 'N/A' },
-      { Header: 'Contact Person', accessor: 'contact_person', Cell: ({ value }) => value || 'N/A' },
-      { Header: 'Email', accessor: 'email', Cell: ({ value }) => value || 'N/A' },
+  const handleCreate = () => navigate("/accounts");
+
+  const columns = useMemo(() => {
+    const baseColumns = [
+      { Header: "Sr. No.", Cell: ({ row }) => row.index + 1 },
       {
-        Header: 'Action',
+        Header: "Account Name",
+        accessor: "account_name",
+        Cell: ({ value }) => value || "N/A",
+      },
+      {
+        Header: "Print Name",
+        accessor: "print_name",
+        Cell: ({ value }) => value || "N/A",
+      },
+      {
+        Header: "Group",
+        accessor: "account_group",
+        Cell: ({ value }) => value || "N/A",
+      },
+      {
+        Header: "Mobile",
+        accessor: "mobile",
+        Cell: ({ value }) => value || "N/A",
+      },
+      {
+        Header: "Contact Person",
+        accessor: "contact_person",
+        Cell: ({ value }) => value || "N/A",
+      },
+      {
+        Header: "Email",
+        accessor: "email",
+        Cell: ({ value }) => value || "N/A",
+      },
+    ];
+
+    // Actions column: show if any action is allowed
+    if (canView || canEdit || canDelete) {
+      baseColumns.push({
+        Header: "Action",
         Cell: ({ row }) => (
           <div className="d-flex align-items-center">
-            <FaEye
-              style={{ cursor: 'pointer', marginLeft: '10px', color: 'green' }}
-              onClick={() => handleView(row.original)}
-            />
-
-            <FaEdit
-              style={{ cursor: 'pointer', marginLeft: '10px', color: 'blue', }}
-              onClick={() => handleEdit(row.original.account_id)}
-            />
-
-            <FaTrash
-              style={{ cursor: 'pointer', marginLeft: '10px', color: 'red', }}
-              onClick={() => handleDelete(row.original.account_id)}
-            />
-
+            {canView && (
+              <FaEye
+                style={{ cursor: "pointer", marginLeft: 10, color: "green" }}
+                title="View"
+                onClick={() => handleView(row.original)}
+              />
+            )}
+            {canEdit && (
+              <FaEdit
+                style={{ cursor: "pointer", marginLeft: 10, color: "blue" }}
+                title="Edit"
+                onClick={() => handleEdit(row.original.account_id)}
+              />
+            )}
+            {canDelete && (
+              <FaTrash
+                style={{ cursor: "pointer", marginLeft: 10, color: "red" }}
+                title="Delete"
+                onClick={() => handleDelete(row.original.account_id)}
+              />
+            )}
           </div>
         ),
-      },
-    ],
-    []
-  );
+      });
+    }
+
+    return baseColumns;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canView, canEdit, canDelete]);
+
+  // Permission gates
+  if (permissionLoading) {
+    return <div style={{ padding: 20 }}>Loading permissions…</div>;
+  }
+
+  if (!canView) {
+    return (
+      <div className="main-container">
+        <div className="accounts-table-container text-center p-5">
+          <h4>Access Denied</h4>
+          <p>You do not have permission to view Accounts.</p>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return <div>Loading...</div>;
   }
-
-  const handleCreate = () => {
-    navigate('/accounts'); // Navigate to the /repairs page
-  };
 
   return (
     <div className="main-container">
@@ -123,15 +178,18 @@ const AccountsTable = () => {
         <Row className="mb-3">
           <Col className="d-flex justify-content-between align-items-center">
             <h3>Accounts</h3>
-            <Button
-              className="create_but"
-              onClick={handleCreate}
-              style={{ backgroundColor: '#a36e29', borderColor: '#a36e29' }}
-            >
-              + Create
-            </Button>
+            {canCreate && (
+              <Button
+                className="create_but"
+                onClick={handleCreate}
+                style={{ backgroundColor: "#a36e29", borderColor: "#a36e29" }}
+              >
+                + Create
+              </Button>
+            )}
           </Col>
         </Row>
+
         <DataTable columns={columns} data={[...data].reverse()} />
 
         {/* Modal for viewing full data */}

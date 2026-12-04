@@ -2140,317 +2140,453 @@ const SalesForm = () => {
   //   }
   // };
 
-  const handleSave = async () => {
-    if (!formData.account_name || !formData.mobile) {
-      alert("Please select the Customer or enter the Customer Mobile Number");
-      return;
-    }
+ 
+const handleSave = async () => {
+  if (!formData.account_name || !formData.mobile) {
+    alert("Please select the Customer or enter the Customer Mobile Number");
+    return;
+  }
 
-    try {
-      // Fetch tags
-      const tagResponse = await fetch(`${baseURL}/get/opening-tags-entry`);
-      const tagResult = await tagResponse.json();
-      const tagData = tagResult.result || [];
+  try {
+    // Fetch opening tags
+    const tagResponse = await fetch(`${baseURL}/get/opening-tags-entry`);
+    const tagResult = await tagResponse.json();
+    const tagData = tagResult.result || [];
 
-      // Check for sold items
-      const soldItem = repairDetails.find((item) => {
-        const matchedTag = tagData.find(
-          (data) => data.PCode_BarCode === item.code && data.Status === "Sold",
-        );
-        return matchedTag !== undefined;
-      });
+    // Check for sold items
+    const soldItem = repairDetails.find((item) => {
+      const matchedTag = tagData.find(
+        (data) =>
+          data.PCode_BarCode === item.code &&
+          data.Status === "Sold"
+      );
+      return matchedTag !== undefined;
+    });
 
-      // Handle invoice number
-      const allItemsAreNew = repairDetails.every((item) => item.id === "");
-      let updatedFormData = { ...formData };
+    // Handle invoice number
+    const allItemsAreNew = repairDetails.every(
+      (item) => item.id === ""
+    );
 
-      if (allItemsAreNew) {
-        const response = await axios.get(`${baseURL}/lastInvoiceNumber`);
-        const latestInvoiceNumber = response.data.lastInvoiceNumber;
+    let updatedFormData = { ...formData };
 
-        updatedFormData = {
-          ...formData,
-          invoice_number: latestInvoiceNumber,
-        };
+    if (allItemsAreNew) {
+      const response = await axios.get(
+        `${baseURL}/lastInvoiceNumber`
+      );
 
-        setFormData(updatedFormData);
-      }
+      const latestInvoiceNumber = response.data.lastInvoiceNumber;
 
-      // Prepare payload
-      const dataToSave = {
-        repairDetails: repairDetails.map((item) => ({
-          ...item,
-          invoice_number: updatedFormData.invoice_number,
-          customer_id: updatedFormData.customer_id,
-          mobile: updatedFormData.mobile,
-          account_name: updatedFormData.account_name,
-          email: updatedFormData.email,
-          address1: updatedFormData.address1,
-          address2: updatedFormData.address2,
-          city: updatedFormData.city,
-          pincode: updatedFormData.pincode,
-          state: updatedFormData.state,
-          state_code: updatedFormData.state_code,
-          aadhar_card: updatedFormData.aadhar_card,
-          gst_in: updatedFormData.gst_in,
-          pan_card: updatedFormData.pan_card,
-          terms: updatedFormData.terms,
-          cash_amount: paymentDetails.cash_amount || 0,
-          card_amt: paymentDetails.card_amt || 0,
-          chq_amt: paymentDetails.chq_amt || 0,
-          online_amt: paymentDetails.online_amt || 0,
-        })),
-        totalAmount: totalAmount,
-        discountAmt: discountAmt,
-        festivalDiscountAmt: festivalDiscountAmt,
-        taxableAmount: taxableAmount,
-        taxAmount: taxAmount,
-        netAmount: netAmount,
-        oldItems: oldSalesData,
-        memberSchemes: schemeSalesData,
-        oldItemsAmount: oldItemsAmount || 0,
-        schemeAmount: schemeAmount || 0,
-        salesNetAmount: salesAmountToPass || 0,
-        salesTaxableAmount: salesTaxableAmount || 0,
-        selectedAdvanceReceiptAmount: selectedAdvanceReceiptAmount || 0,
+      updatedFormData = {
+        ...formData,
+        invoice_number: latestInvoiceNumber,
       };
 
-      // Save repair details first
-      const saveResponse = await axios.post(
-        `${baseURL}/save-repair-details`,
-        dataToSave,
+      setFormData(updatedFormData);
+    }
+
+    // Prepare save payload
+    const dataToSave = {
+      repairDetails: repairDetails.map((item) => ({
+        ...item,
+        invoice_number: updatedFormData.invoice_number,
+        customer_id: updatedFormData.customer_id,
+        mobile: updatedFormData.mobile,
+        account_name: updatedFormData.account_name,
+        email: updatedFormData.email,
+        address1: updatedFormData.address1,
+        address2: updatedFormData.address2,
+        city: updatedFormData.city,
+        pincode: updatedFormData.pincode,
+        state: updatedFormData.state,
+        state_code: updatedFormData.state_code,
+        aadhar_card: updatedFormData.aadhar_card,
+        gst_in: updatedFormData.gst_in,
+        pan_card: updatedFormData.pan_card,
+        terms: updatedFormData.terms,
+        cash_amount: paymentDetails.cash_amount || 0,
+        card_amt: paymentDetails.card_amt || 0,
+        chq_amt: paymentDetails.chq_amt || 0,
+        online_amt: paymentDetails.online_amt || 0,
+      })),
+
+      totalAmount,
+      discountAmt,
+      festivalDiscountAmt,
+      taxableAmount,
+      taxAmount,
+      netAmount,
+      oldItems: oldSalesData,
+      memberSchemes: schemeSalesData,
+      oldItemsAmount: oldItemsAmount || 0,
+      schemeAmount: schemeAmount || 0,
+      salesNetAmount: salesAmountToPass || 0,
+      salesTaxableAmount: salesTaxableAmount || 0,
+      selectedAdvanceReceiptAmount:
+        selectedAdvanceReceiptAmount || 0,
+    };
+
+    // Save repair details
+    const saveResponse = await axios.post(
+      `${baseURL}/save-repair-details`,
+      dataToSave
+    );
+
+    // Create ledger entries
+    try {
+      const salesAmount = totalAmount || 0;
+      const finalTotal = netAmount || 0;
+
+      // Determine interstate or intrastate
+      const isInterState =
+        String(updatedFormData.state_code || "").trim() !==
+        String(company?.state_code || "").trim();
+
+      const cgstAmount = isInterState
+        ? 0
+        : (taxAmount / 2 || 0);
+
+      const sgstAmount = isInterState
+        ? 0
+        : (taxAmount / 2 || 0);
+
+      const igstAmount = isInterState
+        ? (taxAmount || 0)
+        : 0;
+
+      const ledgerData = {
+        customer_id: updatedFormData.customer_id,
+        customer_name: updatedFormData.account_name,
+        invoice_number: updatedFormData.invoice_number,
+        transaction_date:
+          updatedFormData.date ||
+          new Date().toISOString().split("T")[0],
+
+        sales_amount: salesAmount,
+        cgst_amount: cgstAmount,
+        sgst_amount: sgstAmount,
+        igst_amount: igstAmount,
+        total_amount: finalTotal,
+        net_wt: 0,
+        gross_wt: 0,
+      };
+
+      const ledgerResponse = await axios.post(
+        `${baseURL}/ledger/sales`,
+        ledgerData
       );
 
-      // After successful save, create ledger entries
+      console.log(
+        "Ledger entries created successfully:",
+        ledgerResponse.data
+      );
+
+    } catch (ledgerError) {
+      console.error(
+        "Error creating ledger entries:",
+        ledgerError
+      );
+
+      console.error(
+        "Error details:",
+        ledgerError.response?.data || ledgerError.message
+      );
+
+      alert(
+        "Warning: Sales saved but ledger entries could not be created. Please check the ledger manually."
+      );
+    }
+
+    // Update advance receipts
+    if (
+      selectedAdvanceReceiptAmount > 0 &&
+      selectedReceiptIds &&
+      selectedReceiptIds.length > 0
+    ) {
       try {
-        // Calculate amounts for ledger
-        // const salesAmount = totalAmount || 0;
-        // const cgstAmount = taxAmount / 2 || 0;
-        // const sgstAmount = taxAmount / 2 || 0;
-        // const finalTotal = netAmount || 0; // Total including GST
-
-        // console.log('Ledger Amounts:', {
-        //   salesAmount: salesAmount,
-        //   cgstAmount: cgstAmount,
-        //   sgstAmount: sgstAmount,
-        //   finalTotal: finalTotal,
-        //   customer_id: updatedFormData.customer_id,
-        //   customer_name: updatedFormData.account_name,
-        //   invoice_number: updatedFormData.invoice_number,
-        //   transaction_date: updatedFormData.date || new Date().toISOString().split('T')[0]
-        // }); 
-
-
-        const salesAmount = totalAmount || 0;
-        const finalTotal = netAmount || 0; // Total including GST
-
-        // Determine if inter-state (IGST) or intra-state (CGST+SGST)
-        const isInterState =
-          String(updatedFormData.state_code || "").trim() !==
-          String(company?.state_code || "").trim();
-
-        const cgstAmount = isInterState ? 0 : (taxAmount / 2 || 0);
-        const sgstAmount = isInterState ? 0 : (taxAmount / 2 || 0);
-        const igstAmount = isInterState ? (taxAmount || 0) : 0;
-
-        console.log('Ledger Amounts:', {
-          salesAmount: salesAmount,
-          cgstAmount: cgstAmount,
-          sgstAmount: sgstAmount,
-          igstAmount: igstAmount,
-          isInterState: isInterState,
-          finalTotal: finalTotal,
-          customer_id: updatedFormData.customer_id,
-          customer_name: updatedFormData.account_name,
-          invoice_number: updatedFormData.invoice_number,
-          transaction_date: updatedFormData.date || new Date().toISOString().split('T')[0]
-        });
-
-        // Create ledger entries via API call
-        const ledgerData = {
-          customer_id: updatedFormData.customer_id,
-          customer_name: updatedFormData.account_name,
-          invoice_number: updatedFormData.invoice_number,
-          transaction_date: updatedFormData.date || new Date().toISOString().split('T')[0],
-          sales_amount: salesAmount,      // Sales amount (excluding GST)
-          cgst_amount: cgstAmount,        // CGST amount (0 if inter-state)
-          sgst_amount: sgstAmount,        // SGST amount (0 if inter-state)
-          igst_amount: igstAmount,        // IGST amount (0 if intra-state)
-          total_amount: finalTotal,       // Total amount (including GST)
-          net_wt: 0,
-          gross_wt: 0
-        };
-
-        // Call the ledger API
-        const ledgerResponse = await axios.post(`${baseURL}/ledger/sales`, ledgerData);
-
-        console.log('Ledger entries created successfully:', ledgerResponse.data);
-        console.log('Ledger entries created for invoice:', updatedFormData.invoice_number);
-      } catch (ledgerError) {
-        console.error("Error creating ledger entries:", ledgerError);
-        console.error("Error details:", ledgerError.response?.data || ledgerError.message);
-        // Show warning but don't block the main flow
-        alert("Warning: Sales saved but ledger entries could not be created. Please check the ledger manually.");
-      }
-
-      // After saving repair details, update the advance receipts with the invoice number
-      if (
-        selectedAdvanceReceiptAmount > 0 &&
-        selectedReceiptIds &&
-        selectedReceiptIds.length > 0
-      ) {
-        try {
-          await axios.post(`${baseURL}/update-advance-receipts`, {
+        await axios.post(
+          `${baseURL}/update-advance-receipts`,
+          {
             receiptIds: selectedReceiptIds,
             invoiceNumber: updatedFormData.invoice_number,
-            mobile: formData.mobile,
-            account_name: formData.account_name,
+            mobile: updatedFormData.mobile,
+            account_name: updatedFormData.account_name,
             invoiceAmount: netAmount,
-          });
-          console.log("Advance receipts updated successfully");
-        } catch (updateError) {
-          console.error("Error updating advance receipts:", updateError);
-          alert(
-            "Warning: Advance receipts could not be updated, but invoice was saved.",
-          );
-        }
-      }
-
-            await Swal.fire({
-        icon: "success",
-        title: "Sales added successfully",
-        timer: 1500,
-        showConfirmButton: false,
-      });
-
-      // ===================== NEW: Invoice generation condition =====================
-      // Rule 1: Net Payable > total of Payment Details  -> do NOT generate invoice
-      // Rule 2: ...unless "Sales Invoice" permission is enabled (Masters > Add Permission)
-      // Rule 3: Net Payable == total of Payment Details -> generate invoice
-      const totalPaid = ["cash_amount", "card_amt", "chq_amt", "online_amt"].reduce(
-        (sum, key) => sum + (parseFloat(paymentDetails[key]) || 0),
-        0,
-      );
-      const payableRounded = Math.round(Number(netPayableAmount) || 0);
-      const tolerance = 0.01;
-
-      let canGenerateInvoice = totalPaid >= payableRounded - tolerance;
-
-      if (!canGenerateInvoice) {
-        try {
-          const permRes = await axios.get(
-            `${baseURL}/permissions/sales_invoice`,
-          );
-          canGenerateInvoice = !!permRes.data.is_enabled;
-        } catch (permErr) {
-          console.error("Error checking invoice permission:", permErr);
-          canGenerateInvoice = false;
-        }
-      }
-
-      if (canGenerateInvoice) {
-        // Generate PDF
-        const pdfDoc = (
-          <PDFLayout
-            formData={updatedFormData}
-            repairDetails={repairDetails}
-            cash_amount={paymentDetails.cash_amount || 0}
-            card_amt={paymentDetails.card_amt || 0}
-            chq_amt={paymentDetails.chq_amt || 0}
-            online_amt={paymentDetails.online_amt || 0}
-            taxableAmount={taxableAmount}
-            taxAmount={taxAmount}
-            discountAmt={discountAmt}
-            festivalDiscountAmt={festivalDiscountAmt}
-            oldItemsAmount={oldItemsAmount}
-            schemeAmount={schemeAmount}
-            salesNetAmount={salesAmountToPass}
-            salesTaxableAmount={salesTaxableAmount}
-            selectedAdvanceReceiptAmount={selectedAdvanceReceiptAmount}
-            netAmount={netAmount}
-            netPayableAmount={netPayableAmount}
-            company={company}
-            product={product}
-          />
-        );
-
-        const pdfBlob = await pdf(pdfDoc).toBlob();
-
-        // Save PDF to server
-        await handleSavePDFToServer(pdfBlob, updatedFormData.invoice_number);
-
-        // Open preview in new tab
-        const previewURL = `${baseURL}/invoices/${updatedFormData.invoice_number}.pdf`;
-        window.open(previewURL, "_blank");
-
-        // Attempt to share
-        const pdfFile = new File(
-          [pdfBlob],
-          `${updatedFormData.invoice_number}.pdf`,
-          {
-            type: "application/pdf",
-          },
-        );
-
-        if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-          try {
-            await navigator.share({
-              title: `Invoice ${updatedFormData.invoice_number}`,
-              text: "Here is your invoice PDF.",
-              files: [pdfFile],
-            });
-            console.log("PDF shared successfully");
-          } catch (err) {
-            console.warn("Sharing was cancelled or failed:", err);
           }
-        } else {
-          console.warn("Sharing not supported on this device/browser.");
+        );
+
+        console.log("Advance receipts updated successfully");
+
+      } catch (updateError) {
+        console.error(
+          "Error updating advance receipts:",
+          updateError
+        );
+
+        alert(
+          "Warning: Advance receipts could not be updated, but invoice was saved."
+        );
+      }
+    }
+
+    await Swal.fire({
+      icon: "success",
+      title: "Sales added successfully",
+      timer: 1500,
+      showConfirmButton: false,
+    });
+
+    // ==========================================
+    // INVOICE GENERATION CONDITION
+    // ==========================================
+
+    // Calculate total payment received
+    const totalPaid = [
+      "cash_amount",
+      "card_amt",
+      "chq_amt",
+      "online_amt",
+    ].reduce(
+      (sum, key) =>
+        sum + (parseFloat(paymentDetails[key]) || 0),
+      0
+    );
+
+    const payableRounded = Math.round(
+      Number(netPayableAmount) || 0
+    );
+
+    const tolerance = 0.01;
+
+    // Rule 1: Fully paid -> Generate invoice
+    let canGenerateInvoice =
+      totalPaid >= payableRounded - tolerance;
+
+    let allowedByPermission = false;
+
+    // Rule 2: Short-paid -> Check Sales Invoice permission
+    if (!canGenerateInvoice) {
+      try {
+        const permRes = await axios.get(
+          `${baseURL}/permissions/sales_invoice`
+        );
+
+        canGenerateInvoice = !!permRes.data.is_enabled;
+
+        allowedByPermission = canGenerateInvoice;
+
+      } catch (permErr) {
+        console.error(
+          "Error checking invoice permission:",
+          permErr
+        );
+
+        canGenerateInvoice = false;
+      }
+    }
+
+    // ==========================================
+    // SAVE OR CLEAR INVOICE OVERRIDE
+    // ==========================================
+
+    const encodedInvoiceNumber = encodeURIComponent(
+      updatedFormData.invoice_number
+    );
+
+    try {
+      if (allowedByPermission) {
+        await axios.post(
+          `${baseURL}/invoice-overrides`,
+          {
+            invoice_number: updatedFormData.invoice_number,
+          }
+        );
+      } else {
+        await axios.delete(
+          `${baseURL}/invoice-overrides/${encodedInvoiceNumber}`
+        );
+      }
+    } catch (overrideErr) {
+      console.error(
+        "Error saving invoice override:",
+        overrideErr
+      );
+    }
+
+    // ==========================================
+    // GENERATE OR DELETE INVOICE PDF
+    // ==========================================
+
+    if (canGenerateInvoice) {
+
+      // Generate PDF
+      const pdfDoc = (
+        <PDFLayout
+          formData={updatedFormData}
+          repairDetails={repairDetails}
+          cash_amount={paymentDetails.cash_amount || 0}
+          card_amt={paymentDetails.card_amt || 0}
+          chq_amt={paymentDetails.chq_amt || 0}
+          online_amt={paymentDetails.online_amt || 0}
+          taxableAmount={taxableAmount}
+          taxAmount={taxAmount}
+          discountAmt={discountAmt}
+          festivalDiscountAmt={festivalDiscountAmt}
+          oldItemsAmount={oldItemsAmount}
+          schemeAmount={schemeAmount}
+          salesNetAmount={salesAmountToPass}
+          salesTaxableAmount={salesTaxableAmount}
+          selectedAdvanceReceiptAmount={
+            selectedAdvanceReceiptAmount
+          }
+          netAmount={netAmount}
+          netPayableAmount={netPayableAmount}
+          company={company}
+          product={product}
+        />
+      );
+
+      const pdfBlob = await pdf(pdfDoc).toBlob();
+
+      // Save PDF to server
+      await handleSavePDFToServer(
+        pdfBlob,
+        updatedFormData.invoice_number
+      );
+
+      // Open PDF preview
+      const previewURL =
+        `${baseURL}/invoices/${encodeURIComponent(
+          updatedFormData.invoice_number
+        )}.pdf`;
+
+      window.open(previewURL, "_blank");
+
+      // Share PDF
+      const pdfFile = new File(
+        [pdfBlob],
+        `${updatedFormData.invoice_number}.pdf`,
+        {
+          type: "application/pdf",
         }
-       }
-         else {
-        const fmt = (n) =>
-          Number(n).toLocaleString("en-IN", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
+      );
+
+      if (
+        navigator.canShare &&
+        navigator.canShare({ files: [pdfFile] })
+      ) {
+        try {
+          await navigator.share({
+            title: `Invoice ${updatedFormData.invoice_number}`,
+            text: "Here is your invoice PDF.",
+            files: [pdfFile],
           });
 
-        await Swal.fire({
-          icon: "warning",
-          title: "Invoice Not Generated",
-          html: `
-            <div style="text-align:left;font-size:15px;line-height:1.9;padding:0 20px">
-              <div style="display:flex;justify-content:space-between">
-                <span>Net Payable Amount</span><b>₹ ${fmt(payableRounded)}</b>
-              </div>
-              <div style="display:flex;justify-content:space-between">
-                <span>Payment Received</span><b>₹ ${fmt(totalPaid)}</b>
-              </div>
-              <hr style="margin:8px 0"/>
-              <div style="display:flex;justify-content:space-between;color:#c0392b">
-                <span>Balance Due</span><b>₹ ${fmt(payableRounded - totalPaid)}</b>
-              </div>
-            </div>
-            <p style="margin-top:14px;font-size:13px;color:#666">
-              The sale has been saved. The invoice is generated only when payment
-              is complete, or when the "Sales Invoice" permission is enabled.
-            </p>`,
-          confirmButtonText: "OK",
-          confirmButtonColor: "#a36e29",
-        });
-      }
-      // =================== END NEW: Invoice generation condition ===================
+          console.log("PDF shared successfully");
 
-      // Cleanup
-      clearData();
-      resetForm();
-      navigate("/salestable");
-      window.location.reload();
-      await handleCheckout();
-    } catch (error) {
-      console.error("Error saving data:", error);
-      alert("Error saving data: " + (error.response?.data?.message || error.message));
+        } catch (err) {
+          console.warn(
+            "Sharing was cancelled or failed:",
+            err
+          );
+        }
+      } else {
+        console.warn(
+          "Sharing not supported on this device/browser."
+        );
+      }
+
+    } else {
+
+      // IMPORTANT:
+      // Short-paid sale without permission.
+      // Remove any old PDF associated with this invoice number.
+
+      try {
+        await axios.delete(
+          `${baseURL}/invoices/${encodedInvoiceNumber}`
+        );
+
+        console.log(
+          "Old invoice PDF removed for short-paid sale:",
+          updatedFormData.invoice_number
+        );
+
+      } catch (pdfErr) {
+        console.error(
+          "Error removing old invoice PDF:",
+          pdfErr
+        );
+      }
+
+      // Show balance due warning
+      const fmt = (n) =>
+        Number(n).toLocaleString("en-IN", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+
+      await Swal.fire({
+        icon: "warning",
+        title: "Invoice Not Generated",
+
+        html: `
+          <div style="text-align:left;font-size:15px;line-height:1.9;padding:0 20px">
+
+            <div style="display:flex;justify-content:space-between">
+              <span>Net Payable Amount</span>
+              <b>₹ ${fmt(payableRounded)}</b>
+            </div>
+
+            <div style="display:flex;justify-content:space-between">
+              <span>Payment Received</span>
+              <b>₹ ${fmt(totalPaid)}</b>
+            </div>
+
+            <hr style="margin:8px 0"/>
+
+            <div style="display:flex;justify-content:space-between;color:#c0392b">
+              <span>Balance Due</span>
+              <b>₹ ${fmt(payableRounded - totalPaid)}</b>
+            </div>
+
+          </div>
+
+          <p style="margin-top:14px;font-size:13px;color:#666">
+            The sale has been saved. The invoice is generated only
+            when payment is complete, or when the
+            "Sales Invoice" permission is enabled.
+          </p>
+        `,
+
+        confirmButtonText: "OK",
+        confirmButtonColor: "#a36e29",
+      });
     }
-  };
+
+    // ==========================================
+    // CLEANUP
+    // ==========================================
+
+    clearData();
+    resetForm();
+
+    navigate("/salestable");
+
+    window.location.reload();
+
+    await handleCheckout();
+
+  } catch (error) {
+    console.error("Error saving data:", error);
+
+    alert(
+      "Error saving data: " +
+      (error.response?.data?.message || error.message)
+    );
+  }
+};
+
 
   const handleSavePDFToServer = async (pdfBlob, invoiceNumber) => {
     const formData = new FormData();

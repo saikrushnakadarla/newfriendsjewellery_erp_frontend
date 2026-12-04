@@ -1,228 +1,260 @@
-import React, { useEffect, useState } from 'react';
-import { FaEdit, FaTrash, FaEye } from 'react-icons/fa';
-import { Button, Row, Col, Modal, Table } from 'react-bootstrap';
-import DataTable from '../../../Pages/InputField/TableLayout'; // Import the DataTable component
+import React, { useEffect, useState, useMemo } from "react";
+import { FaEdit, FaTrash, FaEye } from "react-icons/fa";
+import { Button, Row, Col, Modal, Table } from "react-bootstrap";
+import DataTable from "../../../Pages/InputField/TableLayout";
 import baseURL from "../../../../Url/NodeBaseURL";
-import axios from 'axios';
-import { useNavigate } from 'react-router-dom';
-import Swal from 'sweetalert2';
+import axios from "axios";
+import { useNavigate } from "react-router-dom";
+import Swal from "sweetalert2";
+import usePermission from "../../../../Components/hooks/usePermissions";
 
-const RepairsTable = () => {
+const EstimateTable = () => {
   const navigate = useNavigate();
-  const [data, setData] = useState([]); // State to store table data
-  const [loading, setLoading] = useState(true); // Loading state
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [repairDetails, setRepairDetails] = useState(null);
   const [showModal, setShowModal] = useState(false);
 
+  // Role-based permissions for Estimate module
+  const {
+    canView,
+    canCreate,
+    canEdit,
+    canDelete,
+    loading: permissionLoading,
+  } = usePermission("estimate");
 
   const fetchData = async () => {
     try {
       const response = await axios.get(`${baseURL}/get-unique-estimates`);
-
-      // Filter the data based on the 'transaction_status' column
-      const filteredData = response.data
-
-      setData(filteredData); // Set the filtered data
-      setLoading(false);
+      setData(response.data);
     } catch (error) {
-      console.error('Error fetching estimate details:', error);
+      console.error("Error fetching estimate details:", error);
+    } finally {
       setLoading(false);
     }
   };
+
   useEffect(() => {
     fetchData();
   }, []);
 
   const formatDate = (date) => {
-    if (!date) return ''; // Return an empty string if no date is provided
-
+    if (!date) return "";
     const d = new Date(date);
-    const day = String(d.getDate()).padStart(2, '0');  // Pad single digit days with 0
-    const month = String(d.getMonth() + 1).padStart(2, '0'); // Pad months with 0
+    if (isNaN(d.getTime())) return "";
+    const day = String(d.getDate()).padStart(2, "0");
+    const month = String(d.getMonth() + 1).padStart(2, "0");
     const year = d.getFullYear();
-
     return `${day}/${month}/${year}`;
   };
 
+  const handleEdit = async (estimate_number, mobile) => {
+    if (!canEdit) return; // Block edit if denied
 
-  const columns = React.useMemo(
-    () => [
-      {
-        Header: 'Sr. No.',
-        Cell: ({ row }) => row.index + 1, // Generate a sequential number based on the row index
-      },
-      {
-        Header: 'Date',
-        accessor: 'date',
-        Cell: ({ value }) => {
-          const date = new Date(value);
-          return date.toLocaleDateString('en-GB'); // en-GB for dd/mm/yyyy format
-        },
-      },
-      {
-        Header: 'Estimate Number',
-        accessor: 'estimate_number',
-      },
-      {
-        Header: 'Product Name',
-        accessor: 'sub_category',
-      },
-      {
-        Header: 'Total Amount',
-        accessor: 'net_amount',
-      },
-      {
-        Header: 'Actions',
-        accessor: 'actions',
-        Cell: ({ row }) => (
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <FaEye
-              style={{ cursor: 'pointer', color: 'green' }}
-              onClick={() => handleViewDetails(row.original.estimate_number)} // Pass estimate_number
-            />
-            <FaEdit
-              style={{
-                cursor: 'pointer',
-                marginLeft: '10px',
-                color: 'blue',
-              }}
-              onClick={() => handleEdit(row.original.estimate_number,
-                row.original.mobile,
-              )}
-            />
-            <FaTrash
-              style={{ cursor: 'pointer', color: 'red' }}
-              onClick={() => handleDelete(row.original.estimate_number)} // Pass estimate_number
-            />
-          </div>
-        ),
-      },
-    ],
-    []
-  );
-
-  const handleEdit = async (
-    estimate_number,
-    mobile,
-  ) => {
     const result = await Swal.fire({
-      title: 'Are you sure?',
-      text: 'Do you want to edit this record?',
-      icon: 'warning',
+      title: "Are you sure?",
+      text: "Do you want to edit this record?",
+      icon: "warning",
       showCancelButton: true,
-      confirmButtonColor: '#3085d6',
-      cancelButtonColor: '#d33',
-      confirmButtonText: 'Yes, go ahead!',
-      cancelButtonText: 'No, cancel',
+      confirmButtonColor: "#3085d6",
+      cancelButtonColor: "#d33",
+      confirmButtonText: "Yes, go ahead!",
+      cancelButtonText: "No, cancel",
     });
 
     if (result.isConfirmed) {
       try {
-        // Fetch estimate details
-        const response = await axios.get(`${baseURL}/get-estimates/${estimate_number}`);
+        const response = await axios.get(
+          `${baseURL}/get-estimates/${estimate_number}`
+        );
         const details = response.data;
 
-        // Verify if the API returned data
         if (!details || !details.repeatedData) {
-          console.error('No repeatedData found in response:', details);
-          Swal.fire('Error', 'No estimate details found for the provided estimate number.', 'error');
+          Swal.fire(
+            "Error",
+            "No estimate details found for the provided estimate number.",
+            "error"
+          );
           return;
         }
 
-        // Retrieve existing estimate details from localStorage or set to an empty array if not available
-        const existingDetails = JSON.parse(localStorage.getItem('estimateDetails')) || [];
+        const existingDetails =
+          JSON.parse(localStorage.getItem("estimateDetails")) || [];
+        const today = new Date().toISOString().split("T")[0];
 
-
-        // Get today's date in yyyy-mm-dd format
-        const today = new Date().toISOString().split('T')[0];
-
-        // Update repeatedData with today's date
         const formattedDetails = details.repeatedData.map((item) => ({
           ...item,
           date: today,
-          estimate_number, // Ensure the estimate_number is explicitly included
+          estimate_number,
         }));
-        // Combine existing details with the new ones
+
         const updatedDetails = [...existingDetails, ...formattedDetails];
+        localStorage.setItem(
+          "estimateDetails",
+          JSON.stringify(updatedDetails)
+        );
 
-        // Save updated details back to localStorage
-        localStorage.setItem('estimateDetails', JSON.stringify(updatedDetails));
-
-        console.log('Updated estimate details added to localStorage:', updatedDetails);
-
-        if (updatedDetails.length > 0 && updatedDetails[0].disscount_percentage) {
-          localStorage.setItem('estimateDiscount', updatedDetails[0].disscount_percentage);
-         
+        if (
+          updatedDetails.length > 0 &&
+          updatedDetails[0].disscount_percentage
+        ) {
+          localStorage.setItem(
+            "estimateDiscount",
+            updatedDetails[0].disscount_percentage
+          );
         }
 
-        // Navigate to the sales page with state
-        navigate('/estimates', {
+        navigate("/estimates", {
           state: {
             estimate_number,
             mobile,
             entries: details,
           },
         });
-
-        // Call handleDelete without confirmation
-        // await handleDelete(estimate_number, true, true);
       } catch (error) {
-        console.error('Error fetching estimate details:', error);
-        Swal.fire('Error', 'Unable to fetch estimate details. Please try again.', 'error');
+        console.error("Error fetching estimate details:", error);
+        Swal.fire(
+          "Error",
+          "Unable to fetch estimate details. Please try again.",
+          "error"
+        );
       }
     } else {
-      Swal.fire('Cancelled', 'Edit operation was cancelled.', 'info');
+      Swal.fire("Cancelled", "Edit operation was cancelled.", "info");
     }
   };
 
   const handleDelete = async (estimateNumber) => {
+    if (!canDelete) return; // Block delete if denied
+
     Swal.fire({
-      title: 'Are you sure?',
+      title: "Are you sure?",
       text: `Do you really want to delete order ${estimateNumber}`,
-      icon: 'warning',
+      icon: "warning",
       showCancelButton: true,
-      confirmButtonColor: '#d33',
-      cancelButtonColor: '#3085d6',
-      confirmButtonText: 'Yes, delete it!'
+      confirmButtonColor: "#d33",
+      cancelButtonColor: "#3085d6",
+      confirmButtonText: "Yes, delete it!",
     }).then(async (result) => {
       if (result.isConfirmed) {
         try {
-          const response = await fetch(`${baseURL}/delete/estimate/${estimateNumber}`, {
-            method: 'DELETE',
-          });
-  
-          if (!response.ok) {
-            throw new Error('Failed to delete estimate');
-          }
+          const response = await fetch(
+            `${baseURL}/delete/estimate/${estimateNumber}`,
+            { method: "DELETE" }
+          );
+
+          if (!response.ok) throw new Error("Failed to delete estimate");
+
           fetchData();
-          Swal.fire('Deleted!','The estimate has been deleted.', 'success');
+          Swal.fire("Deleted!", "The estimate has been deleted.", "success");
         } catch (error) {
-          console.error('Error deleting estimate:', error.message);
-          Swal.fire('Error!','Failed to delete the estimate.','error');
+          console.error("Error deleting estimate:", error.message);
+          Swal.fire("Error!", "Failed to delete the estimate.", "error");
         }
       }
     });
   };
-  
+
   const handleViewDetails = async (estimate_number) => {
     try {
-      const response = await axios.get(`${baseURL}/get-estimates/${estimate_number}`);
+      const response = await axios.get(
+        `${baseURL}/get-estimates/${estimate_number}`
+      );
       setRepairDetails(response.data);
-      setShowModal(true); // Show the modal with estimate details
+      setShowModal(true);
     } catch (error) {
-      console.error('Error fetching estimate details:', error);
+      console.error("Error fetching estimate details:", error);
     }
   };
 
-  // Close the modal
   const handleCloseModal = () => {
     setShowModal(false);
-    setRepairDetails(null); // Clear estimate details on modal close
+    setRepairDetails(null);
   };
 
-  const handleCreate = () => {
-    navigate('/estimates'); // Navigate to the /suppliers page
-  };
+  const handleCreate = () => navigate("/estimates");
+
+  const columns = useMemo(() => {
+    const baseColumns = [
+      {
+        Header: "Sr. No.",
+        Cell: ({ row }) => row.index + 1,
+      },
+      {
+        Header: "Date",
+        accessor: "date",
+        Cell: ({ value }) => {
+          const date = new Date(value);
+          return date.toLocaleDateString("en-GB");
+        },
+      },
+      { Header: "Estimate Number", accessor: "estimate_number" },
+      { Header: "Product Name", accessor: "sub_category" },
+      { Header: "Total Amount", accessor: "net_amount" },
+    ];
+
+    // Actions column: show if any action is allowed
+    if (canView || canEdit || canDelete) {
+      baseColumns.push({
+        Header: "Actions",
+        accessor: "actions",
+        Cell: ({ row }) => (
+          <div style={{ display: "flex", gap: "10px" }}>
+            {canView && (
+              <FaEye
+                style={{ cursor: "pointer", color: "green" }}
+                title="View"
+                onClick={() =>
+                  handleViewDetails(row.original.estimate_number)
+                }
+              />
+            )}
+            {canEdit && (
+              <FaEdit
+                style={{ cursor: "pointer", marginLeft: 10, color: "blue" }}
+                title="Edit"
+                onClick={() =>
+                  handleEdit(
+                    row.original.estimate_number,
+                    row.original.mobile
+                  )
+                }
+              />
+            )}
+            {canDelete && (
+              <FaTrash
+                style={{ cursor: "pointer", color: "red" }}
+                title="Delete"
+                onClick={() =>
+                  handleDelete(row.original.estimate_number)
+                }
+              />
+            )}
+          </div>
+        ),
+      });
+    }
+
+    return baseColumns;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canView, canEdit, canDelete]);
+
+  // Permission gates
+  if (permissionLoading) {
+    return <div style={{ padding: 20 }}>Loading permissions…</div>;
+  }
+
+  if (!canView) {
+    return (
+      <div className="main-container">
+        <div className="sales-table-container text-center p-5">
+          <h4>Access Denied</h4>
+          <p>You do not have permission to view Estimates.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="main-container">
@@ -230,19 +262,32 @@ const RepairsTable = () => {
         <Row className="mb-3">
           <Col className="d-flex justify-content-between align-items-center">
             <h3>Estimates</h3>
-            <Button className='create_but' onClick={handleCreate} style={{ backgroundColor: '#a36e29', borderColor: '#a36e29' }}>
-              + Create
-            </Button>
+
+            {canCreate && (
+              <Button
+                className="create_but"
+                onClick={handleCreate}
+                style={{ backgroundColor: "#a36e29", borderColor: "#a36e29" }}
+              >
+                + Create
+              </Button>
+            )}
           </Col>
         </Row>
+
         {loading ? (
-          <p>Loading...</p> // Show loading message while fetching data
+          <p>Loading...</p>
         ) : (
-          <DataTable columns={columns} data={[...data].reverse()} /> // Render the table
+          <DataTable columns={columns} data={[...data].reverse()} />
         )}
       </div>
 
-      <Modal show={showModal} onHide={handleCloseModal} size="xl" className="m-auto">
+      <Modal
+        show={showModal}
+        onHide={handleCloseModal}
+        size="xl"
+        className="m-auto"
+      >
         <Modal.Header closeButton>
           <Modal.Title>Estimate Details</Modal.Title>
         </Modal.Header>
@@ -267,11 +312,9 @@ const RepairsTable = () => {
               </Table>
 
               <h5>Products</h5>
-
-              {/* Make table scrollable when columns are too many */}
               <div className="table-responsive">
                 <Table bordered>
-                  <thead style={{ whiteSpace: 'nowrap' }}>
+                  <thead style={{ whiteSpace: "nowrap" }}>
                     <tr>
                       <th>BarCode</th>
                       <th>Product Name</th>
@@ -287,7 +330,7 @@ const RepairsTable = () => {
                       <th>Total Price</th>
                     </tr>
                   </thead>
-                  <tbody style={{ whiteSpace: 'nowrap' }}>
+                  <tbody style={{ whiteSpace: "nowrap" }}>
                     {repairDetails.repeatedData.map((product, index) => (
                       <tr key={index}>
                         <td>{product.code}</td>
@@ -322,9 +365,8 @@ const RepairsTable = () => {
           </Button>
         </Modal.Footer>
       </Modal>
-
     </div>
   );
 };
 
-export default RepairsTable;
+export default EstimateTable;

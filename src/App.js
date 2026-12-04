@@ -80,6 +80,7 @@ import BalanceSheet from "./Components/Modules/Transactions/Ledger/BalanceSheet"
 import TrialBalance from "./Components/Modules/Transactions/Ledger/TrialBalance";
 import Categorybyweight from "./Components/Modules/Reports/Categorybyweight/Categorybyweight";
 import Permission from "./Components/Permission"
+import RolePermissions from "./Components/RolePermissions/RolePermissions";
 
 function App() {
   const location = useLocation();
@@ -183,6 +184,10 @@ function App() {
 
           <Route path="/weightcategory" element={<Categorybyweight />} />
           <Route path="/permission" element={<Permission />} />
+          <Route
+  path="/role-permissions"
+  element={<RolePermissions />}
+/>
         </Routes>
       </AuthProvider>
     </>
