@@ -20,6 +20,31 @@ const RepairsTable = () => {
   const { mobile } = location.state || {};
   const initialSearchValue = location.state?.mobile || '';
 
+  // Set of invoice numbers that really have a PDF on the server
+  const [availableInvoices, setAvailableInvoices] = useState(new Set());
+
+  const fetchAvailableInvoices = async () => {
+    try {
+      const res = await axios.get(`${baseURL}/invoices-available`, {
+        params: { t: Date.now() }, // cache buster
+        headers: { 'Cache-Control': 'no-cache' },
+      });
+      setAvailableInvoices(
+        new Set((res.data || []).map((n) => String(n).trim()))
+      );
+    } catch (err) {
+      console.error('Error fetching invoice list:', err);
+      setAvailableInvoices(new Set());
+    }
+  };
+
+  useEffect(() => {
+    fetchAvailableInvoices();
+    // Refresh when the user comes back to this tab
+    window.addEventListener('focus', fetchAvailableInvoices);
+    return () => window.removeEventListener('focus', fetchAvailableInvoices);
+  }, []);
+
   const getTabId = () => {
     // First try to get from URL
     const urlParams = new URLSearchParams(window.location.search);
@@ -55,12 +80,12 @@ const RepairsTable = () => {
     () => [
       {
         Header: 'SI',
-        Cell: ({ row }) => row.index + 1, // Generate a sequential number based on the row index
+        Cell: ({ row }) => row.index + 1,
       },
       {
         Header: 'Date',
         accessor: 'date',
-        Cell: ({ value }) => formatDate(value), // Format date value
+        Cell: ({ value }) => formatDate(value),
       },
       {
         Header: 'Mobile',
@@ -78,40 +103,25 @@ const RepairsTable = () => {
         Header: 'Order No',
         accessor: 'order_number',
       },
-      // {
-      //   Header: 'Total Amt',
-      //   accessor: 'net_amount',
-      //   Cell: ({ value }) => value || 0
-      // },
       {
         Header: 'Old Amt',
         accessor: 'old_exchange_amt',
-        Cell: ({ value }) => value || 0
+        Cell: ({ value }) => value || 0,
       },
       {
         Header: 'Net Amt',
         accessor: 'net_amount',
-        Cell: ({ value }) => value || 0
+        Cell: ({ value }) => value || 0,
       },
-      // {
-      //   Header: 'Scheme Amt',
-      //   accessor: 'scheme_amt',
-      //   Cell: ({ value }) => value || 0
-      // },
-      // {
-      //   Header: 'SaleReturn Amt',
-      //   accessor: 'sale_return_amt',
-      //   Cell: ({ value }) => value || 0
-      // },
       {
         Header: 'Advance Receipt Amt',
         accessor: 'advance_receipt_amt',
-        Cell: ({ value }) => value || 0
+        Cell: ({ value }) => value || 0,
       },
       {
         Header: 'Net Payable Amt',
         accessor: 'net_bill_amount',
-        Cell: ({ value }) => value || 0
+        Cell: ({ value }) => value || 0,
       },
       {
         Header: 'Paid Amt',
@@ -139,47 +149,30 @@ const RepairsTable = () => {
           return finalBalance.toFixed(2);
         },
       },
-
       {
-        Header: "Invoice",
-        Cell: ({ row }) =>
-          // row.original.invoice_generated === "Yes" && row.original.invoice_number ? (
-          <a
-            href={`${baseURL}/invoices/${row.original.invoice_number}.pdf`} // Fetch from backend
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ textDecoration: 'none' }}
-          >
-            📝 View
-          </a>
-        //   ) : (
-        //     "Not Available"
-        //   ),
-        // id: "invoice",
+        Header: 'Invoice',
+        Cell: ({ row }) => {
+          const inv = String(row.original.invoice_number || '').trim();
+          return availableInvoices.has(inv) ? (
+            <a
+              href={`${baseURL}/invoices/${encodeURIComponent(inv)}.pdf`}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ textDecoration: 'none' }}
+            >
+              📝 View
+            </a>
+          ) : (
+            <span style={{ color: '#999', fontSize: '13px' }}>Not Generated</span>
+          );
+        },
       },
-      // {
-      //   Header: 'Status',
-      //   accessor: 'status',
-      //   Cell: ({ row }) => {
-      //     const { net_bill_amount, paid_amt, receipts_amt } = row.original;
-
-      //     const totalPaid = Number(paid_amt) + Number(receipts_amt);
-      //     const netBill = Number(net_bill_amount);
-
-      //     return (
-      //       <span style={{  color: netBill === totalPaid ? 'green' : 'red' }}>
-      //         {netBill === totalPaid ? 'Delivered' : 'Not Delivered'}
-      //       </span>
-      //     );
-      //   },
-      // },
       {
         Header: 'Receipts',
         accessor: 'receipts',
         Cell: ({ row }) => {
-          const { net_bill_amount, paid_amt, receipts_amt, transaction_status } = row.original;
+          const { net_bill_amount, paid_amt, receipts_amt } = row.original;
 
-          // Ensure numerical calculations are performed correctly
           const totalPaid = Number(paid_amt) + Number(receipts_amt);
           const netBill = Number(net_bill_amount);
 
@@ -188,11 +181,11 @@ const RepairsTable = () => {
               style={{
                 backgroundColor: '#28a745',
                 borderColor: '#28a745',
-                fontSize: '0.800rem', // Smaller font size
-                padding: '0.10rem 0.5rem', // Reduced padding
+                fontSize: '0.800rem',
+                padding: '0.10rem 0.5rem',
               }}
-              onClick={() => handleAddReceipt(row.original)} // Pass row data to handle receipt creation
-              disabled={netBill === totalPaid} // Disable if transaction_status is ConvertedInvoice or netBill equals totalPaid
+              onClick={() => handleAddReceipt(row.original)}
+              disabled={netBill === totalPaid}
             >
               Add Receipt
             </Button>
@@ -203,9 +196,7 @@ const RepairsTable = () => {
         Header: 'Actions',
         accessor: 'actions',
         Cell: ({ row }) => {
-          const isDisabled = row.original.invoice === "Converted";
-          const isAdmin = userName === "ADMIN"; // Check if user is ADMIN
-          const isToday = isCurrentDate(row.original.date);
+          const isAdmin = userName === 'ADMIN';
 
           return (
             <div>
@@ -222,78 +213,35 @@ const RepairsTable = () => {
                     color: 'blue',
                   }}
                   onClick={() => {
-                    // if (isToday) {
-                      handleEdit(
-                        row.original.invoice_number,
-                        row.original.mobile,
-                        row.original.cash_amount,
-                        row.original.card_amt,
-                        row.original.chq_amt,
-                        row.original.online_amt,
-                        row.original.sale_return_amt,
-                        row.original.advance_receipt_amt
-                      );
-                    // }
-                  }}
-                />
-              )}
-              {/* <FaEdit
-                style={{
-                  cursor: isDisabled ? 'not-allowed' : 'pointer',
-                  marginLeft: '10px',
-                  color: isDisabled ? 'gray' : 'blue',
-                }}
-                onClick={() => {
-                  if (!isDisabled) {
                     handleEdit(
                       row.original.invoice_number,
                       row.original.mobile,
-                      row.original.old_exchange_amt,
-                      row.original.scheme_amt,
                       row.original.cash_amount,
                       row.original.card_amt,
                       row.original.chq_amt,
-                      row.original.online_amt
+                      row.original.online_amt,
+                      row.original.sale_return_amt,
+                      row.original.advance_receipt_amt
                     );
-                  }
-                }}
-              /> */}
-              {/* Delete Icon - Disabled if isDisabled is true */}
-              {/* <FaTrash
-                style={{
-                  cursor: isDisabled ? 'not-allowed' : 'pointer',
-                  marginLeft: '10px',
-                  color: isDisabled ? 'gray' : 'red',
-                }}
-                onClick={() => {
-                  if (!isDisabled) {
-                    handleDelete(row.original.invoice_number);
-                  }
-                }}
-              /> */}
-              {/* Delete icon (only for ADMIN) */}
-              {/* {isAdmin && ( */}
-                <FaTrash
-                  style={{
-                    cursor: 'pointer',
-                    marginLeft: '10px',
-                    color: 'red',
-                    color: 'red',
-                  }}
-                  onClick={() => {
-                    // if (isToday) {
-                      handleDelete(row.original.invoice_number);
-                    // }
                   }}
                 />
-              {/* )} */}
+              )}
+              <FaTrash
+                style={{
+                  cursor: 'pointer',
+                  marginLeft: '10px',
+                  color: 'red',
+                }}
+                onClick={() => {
+                  handleDelete(row.original.invoice_number);
+                }}
+              />
             </div>
           );
         },
       },
-
     ],
-    []
+    [availableInvoices, userName]
   );
 
   function isCurrentDate(dateString) {
@@ -317,9 +265,8 @@ const RepairsTable = () => {
     sale_return_amt,
     advance_receipt_amt
   ) => {
-
-    console.log("sale_return_amt=", sale_return_amt)
-    console.log("advance_receipt_amt=", advance_receipt_amt)
+    console.log('sale_return_amt=', sale_return_amt);
+    console.log('advance_receipt_amt=', advance_receipt_amt);
 
     const result = await Swal.fire({
       title: 'Are you sure?',
@@ -348,7 +295,10 @@ const RepairsTable = () => {
 
         // Filter repeatedData to include only items with specific transaction statuses
         const filteredRepairData = repairDetails.repeatedData.filter(
-          (item) => item.transaction_status === "Sales" || item.transaction_status === "ConvertedInvoice" || item.transaction_status === "ConvertedRepairInvoice"
+          (item) =>
+            item.transaction_status === 'Sales' ||
+            item.transaction_status === 'ConvertedInvoice' ||
+            item.transaction_status === 'ConvertedRepairInvoice'
         );
 
         if (filteredRepairData.length === 0) {
@@ -397,15 +347,13 @@ const RepairsTable = () => {
           online_amt: parseFloat(online_amt) || 0,
         };
 
-        console.log("Storing paymentDetails to localStorage:", paymentDetails);
+        console.log('Storing paymentDetails to localStorage:', paymentDetails);
 
         localStorage.setItem(`paymentDetails_${tabId}`, JSON.stringify(paymentDetails));
 
-
-        // **Set discount percentage in localStorage**
+        // Set discount percentage in localStorage
         if (updatedRepairDetails.length > 0 && updatedRepairDetails[0].disscount_percentage) {
           localStorage.setItem(`discount_${tabId}`, updatedRepairDetails[0].disscount_percentage);
-
         }
 
         // Navigate to the sales page
@@ -417,14 +365,11 @@ const RepairsTable = () => {
             card_amt,
             chq_amt,
             online_amt,
-            repairDetails: updatedRepairDetails, // Ensure the repair details are passed
+            repairDetails: updatedRepairDetails,
             sale_return_amt,
             advance_receipt_amt,
           },
         });
-
-        // Call handleDelete without confirmation
-        // await handleDelete(invoice_number, true, true);
       } catch (error) {
         console.error('Error fetching details:', error);
         Swal.fire('Error', 'Unable to fetch repair or old item details. Please try again.', 'error');
@@ -439,20 +384,20 @@ const RepairsTable = () => {
       try {
         const response = await axios.delete(
           `${baseURL}/repair-details/${invoiceNumber}`,
-          { params: { skipMessage } } // Pass skipMessage as a query parameter
+          { params: { skipMessage } }
         );
         if (response.status === 200 || response.status === 204) {
           if (!skipMessage) {
             Swal.fire('Deleted!', response.data.message, 'success');
           }
           setData((prevData) => prevData.filter((item) => item.invoice_number !== invoiceNumber));
+          fetchAvailableInvoices(); // refresh PDF availability
         }
       } catch (error) {
         console.error('Error deleting repair details:', error);
         Swal.fire('Error!', 'Failed to delete repair details. Please try again.', 'error');
       }
     } else {
-      // Show the confirmation alert
       Swal.fire({
         title: 'Are you sure?',
         text: `Do you really want to delete invoice ${invoiceNumber}?`,
@@ -467,8 +412,8 @@ const RepairsTable = () => {
             const response = await axios.delete(`${baseURL}/repair-details/${invoiceNumber}`);
             if (response.status === 200) {
               Swal.fire('Deleted!', response.data.message, 'success');
-              // Update the table data by removing the deleted record
               setData((prevData) => prevData.filter((item) => item.invoice_number !== invoiceNumber));
+              fetchAvailableInvoices(); // refresh PDF availability
             }
           } catch (error) {
             console.error('Error deleting repair details:', error);
@@ -486,26 +431,25 @@ const RepairsTable = () => {
       date.getMonth() + 1
     ).padStart(2, '0')}-${date.getFullYear()}`;
   };
-  const handleCreate = () => {
-    // Generate a new tab ID or use existing one if available
-    const tabId = crypto.randomUUID();
 
-    // Navigate to sales page with the tabId
+  const handleCreate = () => {
+    const tabId = crypto.randomUUID();
     navigate(`/sales?tabId=${tabId}`);
   };
 
   const fetchRepairs = async () => {
     try {
       const response = await axios.get(`${baseURL}/get-unique-repair-details`);
-      console.log("Full response data: ", response.data);
+      console.log('Full response data: ', response.data);
 
-      // Filter out only 'Sales' items
       const filteredData = response.data.filter(
-        (item) => item.transaction_status === 'Sales' || item.transaction_status === "ConvertedInvoice" || item.transaction_status === "ConvertedRepairInvoice"
+        (item) =>
+          item.transaction_status === 'Sales' ||
+          item.transaction_status === 'ConvertedInvoice' ||
+          item.transaction_status === 'ConvertedRepairInvoice'
       );
-      console.log("Filtered Orders: ", filteredData);
+      console.log('Filtered Orders: ', filteredData);
 
-      // Set the filtered data
       setData(filteredData);
       setLoading(false);
     } catch (error) {
@@ -517,18 +461,18 @@ const RepairsTable = () => {
   const handleViewDetails = async (invoice_number) => {
     try {
       const response = await axios.get(`${baseURL}/get-repair-details/${invoice_number}`);
-      console.log("Fetched order details: ", response.data);
+      console.log('Fetched order details: ', response.data);
 
-      // Filter repeatedData to include only 'Sales' or 'ConvertedInvoice'
       const filteredData = response.data.repeatedData.filter(
-        (item) => item.transaction_status === "Sales" || item.transaction_status === "ConvertedInvoice" || item.transaction_status === "ConvertedRepairInvoice"
+        (item) =>
+          item.transaction_status === 'Sales' ||
+          item.transaction_status === 'ConvertedInvoice' ||
+          item.transaction_status === 'ConvertedRepairInvoice'
       );
 
-      // Check if any item in repeatedData has invoice === "Converted"
-      const isInvoiceConverted = filteredData.some(item => item.invoice === "Converted");
-      console.log("isInvoiceConverted=", isInvoiceConverted)
+      const isInvoiceConverted = filteredData.some((item) => item.invoice === 'Converted');
+      console.log('isInvoiceConverted=', isInvoiceConverted);
 
-      // Set repair details with filtered data and conversion status
       setRepairDetails({
         ...response.data,
         repeatedData: filteredData,
@@ -537,7 +481,7 @@ const RepairsTable = () => {
 
       setShowModal(true);
     } catch (error) {
-      console.error("Error fetching repair details:", error);
+      console.error('Error fetching repair details:', error);
     }
   };
 
@@ -545,24 +489,21 @@ const RepairsTable = () => {
     fetchRepairs();
   }, []);
 
-  // const handleAddReceipt = (invoiceData) => {
-  //   navigate("/receipts", { state: { from: "/salestable", invoiceData } });
-  // };
   const handleAddReceipt = (invoiceData) => {
-    navigate("/receipts", {
+    navigate('/receipts', {
       state: {
-        from: "/salestable",
+        from: '/salestable',
         invoiceData: {
-          ...invoiceData, // Spread all existing invoice data
-          mobile: invoiceData.mobile // Ensure mobile is included
-        }
-      }
+          ...invoiceData,
+          mobile: invoiceData.mobile,
+        },
+      },
     });
   };
 
   const handleCloseModal = () => {
     setShowModal(false);
-    setRepairDetails(null); // Clear repair details on modal close
+    setRepairDetails(null);
   };
 
   return (
@@ -641,7 +582,6 @@ const RepairsTable = () => {
                       <th>MC</th>
                       <th>Rate / Piece Cost</th>
                       <th>Tax Amt</th>
-                      {/* <th>Status</th> */}
                       <th>Sale Status</th>
                       <th>Total Price</th>
                     </tr>
@@ -660,10 +600,8 @@ const RepairsTable = () => {
                         <td>{product.making_charges}</td>
                         <td>{product.pieace_cost ? product.pieace_cost : product.rate}</td>
                         <td>{product.tax_amt}</td>
-                        {/* <td>{product.transaction_status}</td> */}
                         <td>{product.sale_status}</td>
                         <td>{product.total_price}</td>
-
                       </tr>
                     ))}
                     <tr style={{ fontWeight: 'bold' }}>

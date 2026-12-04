@@ -79,6 +79,7 @@ import ProfitAndLoss from "./Components/Modules/Transactions/Ledger/ProfitAndLos
 import BalanceSheet from "./Components/Modules/Transactions/Ledger/BalanceSheet";
 import TrialBalance from "./Components/Modules/Transactions/Ledger/TrialBalance";
 import Categorybyweight from "./Components/Modules/Reports/Categorybyweight/Categorybyweight";
+import Permission from "./Components/Permission"
 
 function App() {
   const location = useLocation();
@@ -181,6 +182,7 @@ function App() {
           <Route path="/ledger" element={<Ledger />} /> 
 
           <Route path="/weightcategory" element={<Categorybyweight />} />
+          <Route path="/permission" element={<Permission />} />
         </Routes>
       </AuthProvider>
     </>

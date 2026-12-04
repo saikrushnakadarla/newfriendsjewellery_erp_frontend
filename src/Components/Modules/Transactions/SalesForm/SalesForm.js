@@ -17,6 +17,7 @@ import { PDFDownloadLink } from "@react-pdf/renderer";
 import PDFLayout from "./TaxInvoiceA4";
 import { useLocation } from "react-router-dom";
 import { saveAs } from "file-saver";
+import Swal from "sweetalert2";
 
 const SalesForm = () => {
   const navigate = useNavigate();
@@ -24,7 +25,6 @@ const SalesForm = () => {
   const [showPDFDownload, setShowPDFDownload] = useState(false);
   const [customers, setCustomers] = useState([]);
   const [metal, setMetal] = useState("");
-
 
   const [oldSalesData, setOldSalesData] = useState(
     JSON.parse(localStorage.getItem("oldSalesData")) || [],
@@ -2316,65 +2316,129 @@ const SalesForm = () => {
         }
       }
 
-      alert("Sales added successfully");
+            await Swal.fire({
+        icon: "success",
+        title: "Sales added successfully",
+        timer: 1500,
+        showConfirmButton: false,
+      });
 
-      // Generate PDF
-      const pdfDoc = (
-        <PDFLayout
-          formData={updatedFormData}
-          repairDetails={repairDetails}
-          cash_amount={paymentDetails.cash_amount || 0}
-          card_amt={paymentDetails.card_amt || 0}
-          chq_amt={paymentDetails.chq_amt || 0}
-          online_amt={paymentDetails.online_amt || 0}
-          taxableAmount={taxableAmount}
-          taxAmount={taxAmount}
-          discountAmt={discountAmt}
-          festivalDiscountAmt={festivalDiscountAmt}
-          oldItemsAmount={oldItemsAmount}
-          schemeAmount={schemeAmount}
-          salesNetAmount={salesAmountToPass}
-          salesTaxableAmount={salesTaxableAmount}
-          selectedAdvanceReceiptAmount={selectedAdvanceReceiptAmount}
-          netAmount={netAmount}
-          netPayableAmount={netPayableAmount}
-          company={company}
-          product={product}
-        />
+      // ===================== NEW: Invoice generation condition =====================
+      // Rule 1: Net Payable > total of Payment Details  -> do NOT generate invoice
+      // Rule 2: ...unless "Sales Invoice" permission is enabled (Masters > Add Permission)
+      // Rule 3: Net Payable == total of Payment Details -> generate invoice
+      const totalPaid = ["cash_amount", "card_amt", "chq_amt", "online_amt"].reduce(
+        (sum, key) => sum + (parseFloat(paymentDetails[key]) || 0),
+        0,
       );
+      const payableRounded = Math.round(Number(netPayableAmount) || 0);
+      const tolerance = 0.01;
 
-      const pdfBlob = await pdf(pdfDoc).toBlob();
+      let canGenerateInvoice = totalPaid >= payableRounded - tolerance;
 
-      // Save PDF to server
-      await handleSavePDFToServer(pdfBlob, updatedFormData.invoice_number);
-
-      // Open preview in new tab
-      const previewURL = `${baseURL}/invoices/${updatedFormData.invoice_number}.pdf`;
-      window.open(previewURL, "_blank");
-
-      // Attempt to share
-      const pdfFile = new File(
-        [pdfBlob],
-        `${updatedFormData.invoice_number}.pdf`,
-        {
-          type: "application/pdf",
-        },
-      );
-
-      if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+      if (!canGenerateInvoice) {
         try {
-          await navigator.share({
-            title: `Invoice ${updatedFormData.invoice_number}`,
-            text: "Here is your invoice PDF.",
-            files: [pdfFile],
-          });
-          console.log("PDF shared successfully");
-        } catch (err) {
-          console.warn("Sharing was cancelled or failed:", err);
+          const permRes = await axios.get(
+            `${baseURL}/permissions/sales_invoice`,
+          );
+          canGenerateInvoice = !!permRes.data.is_enabled;
+        } catch (permErr) {
+          console.error("Error checking invoice permission:", permErr);
+          canGenerateInvoice = false;
         }
-      } else {
-        console.warn("Sharing not supported on this device/browser.");
       }
+
+      if (canGenerateInvoice) {
+        // Generate PDF
+        const pdfDoc = (
+          <PDFLayout
+            formData={updatedFormData}
+            repairDetails={repairDetails}
+            cash_amount={paymentDetails.cash_amount || 0}
+            card_amt={paymentDetails.card_amt || 0}
+            chq_amt={paymentDetails.chq_amt || 0}
+            online_amt={paymentDetails.online_amt || 0}
+            taxableAmount={taxableAmount}
+            taxAmount={taxAmount}
+            discountAmt={discountAmt}
+            festivalDiscountAmt={festivalDiscountAmt}
+            oldItemsAmount={oldItemsAmount}
+            schemeAmount={schemeAmount}
+            salesNetAmount={salesAmountToPass}
+            salesTaxableAmount={salesTaxableAmount}
+            selectedAdvanceReceiptAmount={selectedAdvanceReceiptAmount}
+            netAmount={netAmount}
+            netPayableAmount={netPayableAmount}
+            company={company}
+            product={product}
+          />
+        );
+
+        const pdfBlob = await pdf(pdfDoc).toBlob();
+
+        // Save PDF to server
+        await handleSavePDFToServer(pdfBlob, updatedFormData.invoice_number);
+
+        // Open preview in new tab
+        const previewURL = `${baseURL}/invoices/${updatedFormData.invoice_number}.pdf`;
+        window.open(previewURL, "_blank");
+
+        // Attempt to share
+        const pdfFile = new File(
+          [pdfBlob],
+          `${updatedFormData.invoice_number}.pdf`,
+          {
+            type: "application/pdf",
+          },
+        );
+
+        if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+          try {
+            await navigator.share({
+              title: `Invoice ${updatedFormData.invoice_number}`,
+              text: "Here is your invoice PDF.",
+              files: [pdfFile],
+            });
+            console.log("PDF shared successfully");
+          } catch (err) {
+            console.warn("Sharing was cancelled or failed:", err);
+          }
+        } else {
+          console.warn("Sharing not supported on this device/browser.");
+        }
+       }
+         else {
+        const fmt = (n) =>
+          Number(n).toLocaleString("en-IN", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          });
+
+        await Swal.fire({
+          icon: "warning",
+          title: "Invoice Not Generated",
+          html: `
+            <div style="text-align:left;font-size:15px;line-height:1.9;padding:0 20px">
+              <div style="display:flex;justify-content:space-between">
+                <span>Net Payable Amount</span><b>₹ ${fmt(payableRounded)}</b>
+              </div>
+              <div style="display:flex;justify-content:space-between">
+                <span>Payment Received</span><b>₹ ${fmt(totalPaid)}</b>
+              </div>
+              <hr style="margin:8px 0"/>
+              <div style="display:flex;justify-content:space-between;color:#c0392b">
+                <span>Balance Due</span><b>₹ ${fmt(payableRounded - totalPaid)}</b>
+              </div>
+            </div>
+            <p style="margin-top:14px;font-size:13px;color:#666">
+              The sale has been saved. The invoice is generated only when payment
+              is complete, or when the "Sales Invoice" permission is enabled.
+            </p>`,
+          confirmButtonText: "OK",
+          confirmButtonColor: "#a36e29",
+        });
+      }
+      // =================== END NEW: Invoice generation condition ===================
 
       // Cleanup
       clearData();
@@ -2387,6 +2451,7 @@ const SalesForm = () => {
       alert("Error saving data: " + (error.response?.data?.message || error.message));
     }
   };
+
   const handleSavePDFToServer = async (pdfBlob, invoiceNumber) => {
     const formData = new FormData();
     formData.append("invoice", pdfBlob, `${invoiceNumber}.pdf`);
