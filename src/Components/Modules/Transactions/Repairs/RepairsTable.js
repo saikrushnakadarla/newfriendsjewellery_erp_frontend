@@ -13,6 +13,10 @@ import Swal from "sweetalert2";
 import InvoicePDFLayout from "./TaxInvoiceA4";
 import usePermission from "../../../../Components/hooks/usePermissions";
 
+// NEW: account group used to list workers (same filter as the Workers table).
+// To list ALL accounts in the dropdown, remove the .filter() in fetchWorkers.
+const WORKER_GROUP = "Employee Compensation";
+
 const RepairsTable = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -47,6 +51,11 @@ const RepairsTable = () => {
   const [repairDetails, setRepairDetails] = useState(null);
   const [repairInvoiceDetails, setRepairInvoiceDetails] = useState({});
 
+  // NEW: workers list + selected worker for each modal
+  const [workers, setWorkers] = useState([]);
+  const [assignWorkerId, setAssignWorkerId] = useState("");
+  const [receiveWorkerId, setReceiveWorkerId] = useState("");
+
   // Role-based permissions for Repairs module
   const {
     canView,
@@ -80,10 +89,27 @@ const RepairsTable = () => {
     }
   };
 
+  // NEW: fetch workers from account-details
+  const fetchWorkers = async () => {
+    try {
+      const response = await axios.get(`${baseURL}/get/account-details`);
+      setWorkers(
+        response.data.filter((acc) => acc.account_group === WORKER_GROUP)
+      );
+    } catch (error) {
+      console.error("Error fetching workers:", error);
+    }
+  };
+
   useEffect(() => {
     fetchRepairs();
     fetchAssignedRepairDetails();
+    fetchWorkers(); // NEW
   }, []);
+
+  // NEW: look up a worker by account_id (used for name <-> mobile sync and the table)
+  const getWorker = (id) =>
+    workers.find((w) => String(w.account_id) === String(id));
 
   const handleActionChange = async (repairId, action) => {
     if (!canEdit) return; // Block status update if no edit permission
@@ -91,10 +117,12 @@ const RepairsTable = () => {
     if (action === "Assign to Workshop") {
       const repair = repairs.find((repair) => repair.repair_id === repairId);
       setSelectedRepair(repair);
+      setAssignWorkerId(repair?.worker_id || ""); // NEW
       setShowModal(true);
     } else if (action === "Receive from Workshop") {
       const repair = repairs.find((repair) => repair.repair_id === repairId);
       setSelectedRepair(repair);
+      setReceiveWorkerId(repair?.worker_id || ""); // NEW: pre-filled from Assign step
       setShowReceiveModal(true);
     } else if (action === "Delivered to Customer") {
       try {
@@ -230,14 +258,22 @@ const RepairsTable = () => {
   }, []);
 
   const handleSubmit = async () => {
+    // NEW: worker is required
+    if (!assignWorkerId) {
+      alert("Please select a worker.");
+      return;
+    }
     try {
       const requestData = tempTableData.map((data) => ({
         ...data,
         repair_id: selectedRepair.repair_id,
+        worker_id: Number(assignWorkerId), // NEW: account_id of the worker
+        worker_mobile: getWorker(assignWorkerId)?.mobile || null, // NEW
       }));
       await axios.post(`${baseURL}/assign/repairdetails`, requestData);
       alert("Repair Details assigned successfully!");
       setTempTableData([]);
+      setAssignWorkerId(""); // NEW
       localStorage.removeItem("tempTableData");
       setShowModal(false);
       fetchRepairs();
@@ -293,6 +329,12 @@ const RepairsTable = () => {
   const handleReceiveSubmit = () => {
     if (!selectedRepair) return;
 
+    // NEW: worker is required
+    if (!receiveWorkerId) {
+      alert("Please select a worker.");
+      return;
+    }
+
     const grossWtAfterRepair =
       Number(selectedRepair.gross_weight || 0) -
       Number(selectedRepair.estimated_dust || 0) +
@@ -311,6 +353,8 @@ const RepairsTable = () => {
       gross_wt_after_repair: grossWtAfterRepair,
       mc_for_repair: Number(mcForRepair || 0),
       total_amt: totalAmt,
+      worker_id: Number(receiveWorkerId), // NEW: account_id of the worker
+      worker_mobile: getWorker(receiveWorkerId)?.mobile || null, // NEW
     };
 
     axios
@@ -482,6 +526,20 @@ const RepairsTable = () => {
         accessor: (row) => (row.total_amt ? row.total_amt : "0.00"),
       },
       { Header: "Status", accessor: "status" },
+      // NEW: worker name + mobile (looked up from the workers list by worker_id,
+      // falls back to worker_name / worker_mobile if the API sends them)
+      {
+        Header: "Worker",
+        id: "worker_name",
+        accessor: (row) =>
+          getWorker(row.worker_id)?.account_name || row.worker_name || "",
+      },
+      {
+        Header: "Worker Mobile",
+        id: "worker_mobile",
+        accessor: (row) =>
+          getWorker(row.worker_id)?.mobile || row.worker_mobile || "",
+      },
       {
         Header: "Image",
         accessor: "image",
@@ -620,7 +678,7 @@ const RepairsTable = () => {
 
     return baseColumns;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repairs, canView, canEdit, canDelete, canCreate]);
+  }, [repairs, workers, canView, canEdit, canDelete, canCreate]);
 
   const RepairDetailsModal = ({ show, details, onClose }) => {
     return (
@@ -732,6 +790,42 @@ const RepairsTable = () => {
             )}
             <Form>
               <Row>
+                {/* NEW: Worker dropdown (account_name shown, account_id stored) */}
+                <Col md={3}>
+                  <Form.Group controlId="worker_assign">
+                    <Form.Label><b>Worker</b></Form.Label>
+                    <Form.Select
+                      value={assignWorkerId}
+                      onChange={(e) => setAssignWorkerId(e.target.value)}
+                    >
+                      <option value="">Select Worker</option>
+                      {workers.map((w) => (
+                        <option key={w.account_id} value={w.account_id}>
+                          {w.account_name}
+                        </option>
+                      ))}
+                    </Form.Select>
+                  </Form.Group>
+                </Col>
+                {/* NEW: Mobile dropdown, synced with the Worker dropdown (same account_id) */}
+                <Col md={3}>
+                  <Form.Group controlId="worker_mobile_assign">
+                    <Form.Label><b>Worker Mobile</b></Form.Label>
+                    <Form.Select
+                      value={assignWorkerId}
+                      onChange={(e) => setAssignWorkerId(e.target.value)}
+                    >
+                      <option value="">Select Mobile</option>
+                      {workers
+                        .filter((w) => w.mobile)
+                        .map((w) => (
+                          <option key={w.account_id} value={w.account_id}>
+                            {w.mobile}
+                          </option>
+                        ))}
+                    </Form.Select>
+                  </Form.Group>
+                </Col>
                 <Col md={3}>
                   <Form.Group controlId="item_name">
                     <Form.Label><b>Item Name</b></Form.Label>
@@ -1029,6 +1123,43 @@ const RepairsTable = () => {
               </div>
             )}
             <Form>
+              <Row>
+                {/* NEW: Worker + Mobile dropdowns, synced (same account_id) */}
+                <Col md={6}>
+                  <Form.Group controlId="worker_receive" className="mb-3">
+                    <Form.Label><strong>Worker</strong></Form.Label>
+                    <Form.Select
+                      value={receiveWorkerId}
+                      onChange={(e) => setReceiveWorkerId(e.target.value)}
+                    >
+                      <option value="">Select Worker</option>
+                      {workers.map((w) => (
+                        <option key={w.account_id} value={w.account_id}>
+                          {w.account_name}
+                        </option>
+                      ))}
+                    </Form.Select>
+                  </Form.Group>
+                </Col>
+                <Col md={6}>
+                  <Form.Group controlId="worker_mobile_receive" className="mb-3">
+                    <Form.Label><strong>Worker Mobile</strong></Form.Label>
+                    <Form.Select
+                      value={receiveWorkerId}
+                      onChange={(e) => setReceiveWorkerId(e.target.value)}
+                    >
+                      <option value="">Select Mobile</option>
+                      {workers
+                        .filter((w) => w.mobile)
+                        .map((w) => (
+                          <option key={w.account_id} value={w.account_id}>
+                            {w.mobile}
+                          </option>
+                        ))}
+                    </Form.Select>
+                  </Form.Group>
+                </Col>
+              </Row>
               <Row>
                 <Col md={4}>
                   <Form.Group controlId="gross_wt_after_repair">
