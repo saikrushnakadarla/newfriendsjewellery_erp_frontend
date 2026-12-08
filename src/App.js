@@ -81,6 +81,7 @@ import TrialBalance from "./Components/Modules/Transactions/Ledger/TrialBalance"
 import Categorybyweight from "./Components/Modules/Reports/Categorybyweight/Categorybyweight";
 import Permission from "./Components/Permission"
 import RolePermissions from "./Components/RolePermissions/RolePermissions";
+import StockTransfer from './Components/Modules/Transactions/StockEntry/StockTransfer';
 
 function App() {
   const location = useLocation();
@@ -115,6 +116,7 @@ function App() {
           <Route path="/workerstable" element={<Worker_Table />} />
           <Route path="/stockEntry" element={<StockEntry />} />
           <Route path="/stockEntryTable" element={<StockEntryTable />} />
+          <Route path="/stockTransfer" element={<StockTransfer />} />
           <Route path="/estimates/:product_id" element={<Estimate />} />
           <Route path="/purchase" element={<Purchase />} />
           <Route path="/purchasetable" element={<PurchaseTable />} />

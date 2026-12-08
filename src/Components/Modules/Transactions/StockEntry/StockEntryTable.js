@@ -765,7 +765,29 @@ const StockEntryTable = (selectedProduct) => {
               )}
             </Col>
           </Row>
-          <DataTable columns={columns} data={[...data].reverse()} />
+
+          {/* Stock Transfer button sits on the filter row (right side), DataTable is untouched */}
+          <div style={{ position: "relative" }}>
+            {canDelete && (
+              <Button
+                variant="success"
+                onClick={() => navigate("/stockTransfer")}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  right: 12,
+                  height: 38,
+                  zIndex: 2,
+                  fontWeight: 500,
+                  backgroundColor: "#28a745",
+                  borderColor: "#28a745",
+                }}
+              >
+                Stock Transfer
+              </Button>
+            )}
+            <DataTable columns={columns} data={[...data].reverse()} />
+          </div>
         </div>
       ) : (
         <div className="container mt-4">
