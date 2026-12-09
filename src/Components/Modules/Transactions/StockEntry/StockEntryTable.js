@@ -753,41 +753,31 @@ const StockEntryTable = (selectedProduct) => {
           <Row className="mb-3">
             <Col className="d-flex justify-content-between align-items-center">
               <h3>Stock</h3>
-              {/* Create button was already commented out in original code, leaving it as is but the logic is added if needed */}
-              {canCreate && (
-                <Button
-                  className="create_but"
-                  onClick={() => navigate("/stockEntry")}
-                  style={{ backgroundColor: "#a36e29", borderColor: "#a36e29", display: 'none' }}
-                >
-                  + Create
-                </Button>
-              )}
+
+              <div className="d-flex gap-2">
+                {/* NEW: Stock Transfer button */}
+                {canDelete && (
+                  <Button
+                    style={{ backgroundColor: "#28a745", borderColor: "#28a745" }}
+                    onClick={() => navigate("/stock-transfer")}
+                  >
+                    Stock Transfer
+                  </Button>
+                )}
+
+                {canCreate && (
+                  <Button
+                    className="create_but"
+                    onClick={() => navigate("/stockEntry")}
+                    style={{ backgroundColor: "#a36e29", borderColor: "#a36e29", display: 'none' }}
+                  >
+                    + Create
+                  </Button>
+                )}
+              </div>
             </Col>
           </Row>
-
-          {/* Stock Transfer button sits on the filter row (right side), DataTable is untouched */}
-          <div style={{ position: "relative" }}>
-            {canDelete && (
-              <Button
-                variant="success"
-                onClick={() => navigate("/stockTransfer")}
-                style={{
-                  position: "absolute",
-                  top: 0,
-                  right: 12,
-                  height: 38,
-                  zIndex: 2,
-                  fontWeight: 500,
-                  backgroundColor: "#28a745",
-                  borderColor: "#28a745",
-                }}
-              >
-                Stock Transfer
-              </Button>
-            )}
-            <DataTable columns={columns} data={[...data].reverse()} />
-          </div>
+          <DataTable columns={columns} data={[...data].reverse()} />
         </div>
       ) : (
         <div className="container mt-4">
@@ -1023,7 +1013,6 @@ const StockEntryTable = (selectedProduct) => {
               >
                 Cancel
               </Button>
-              {/* Update button conditionally rendered based on canEdit */}
               {canEdit && (
                 <Button
                   className="create_but"

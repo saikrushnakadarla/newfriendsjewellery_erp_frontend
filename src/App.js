@@ -116,7 +116,7 @@ function App() {
           <Route path="/workerstable" element={<Worker_Table />} />
           <Route path="/stockEntry" element={<StockEntry />} />
           <Route path="/stockEntryTable" element={<StockEntryTable />} />
-          <Route path="/stockTransfer" element={<StockTransfer />} />
+          <Route path="/stock-transfer" element={<StockTransfer />} />
           <Route path="/estimates/:product_id" element={<Estimate />} />
           <Route path="/purchase" element={<Purchase />} />
           <Route path="/purchasetable" element={<PurchaseTable />} />
