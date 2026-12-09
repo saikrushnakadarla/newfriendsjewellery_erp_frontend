@@ -1,7 +1,11 @@
+
 import React, { useState, useContext, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faChevronDown, faChevronUp } from "@fortawesome/free-solid-svg-icons";
+import {
+  faChevronDown,
+  faChevronUp,
+} from "@fortawesome/free-solid-svg-icons";
 import { FaSignOutAlt } from "react-icons/fa";
 import logo from "../Components/Pages/Images/newfriends_logo.jpg";
 import "./Navbar.css";
@@ -28,12 +32,13 @@ const MENUS = {
       { label: "Festival Offers", to: "/festofferstable", module: "festival_offers", also: ["/festoffers"] },
       { label: "Rates", to: "/rates", module: "rates" },
       { label: "Company Info", to: "/company_info", module: "company_info" },
-      // RESTORED from old code (admin only)
+
+      // Admin only
       { label: "Settings", to: "/permission", adminOnly: true },
-      // NEW (admin only)
       { label: "Role Based Permissions", to: "/role-permissions", adminOnly: true },
     ],
   },
+
   transactions: {
     title: "TRANSACTIONS",
     items: [
@@ -53,6 +58,7 @@ const MENUS = {
       { label: "URD Purchase", to: "/urdpurchasetable", module: "urd_purchase", also: ["/urd_purchase"] },
     ],
   },
+
   reports: {
     title: "REPORTS",
     items: [
@@ -67,44 +73,87 @@ const MENUS = {
       { label: "Rates Report", to: "/ratesdata", module: "rates_report" },
       { label: "Item Sale Report", to: "/itemsales", module: "item_sales_report" },
       { label: "Category By Weight", to: "/weightcategory", module: "weight_category_report" },
+
+      // Branch Wise Sales - Uses existing Sales Report permission
+      {
+        label: "Branch Sales",
+        module: "sales_report",
+        children: [
+          { label: "Branch 1", to: "/branch1-sales" },
+          { label: "Branch 2", to: "/branch2-sales" },
+          { label: "Branch 3", to: "/branch3-sales" },
+        ],
+      },
+
+      // Branch Wise Purchase - Uses existing Purchase Report permission
+      {
+        label: "Branch Purchase",
+        module: "purchase_report",
+        children: [
+          { label: "Branch 1", to: "/branch1-purchase" },
+          { label: "Branch 2", to: "/branch2-purchase" },
+          { label: "Branch 3", to: "/branch3-purchase" },
+        ],
+      },
     ],
   },
 };
 
 const HEADINGS = {
-  "/sales": "SALES", "/salestable": "SALES",
-  "/purchase": "PURCHASE", "/purchasetable": "PURCHASE",
-  "/subcategory": "SUB CATEGORY", "/subcategorytable": "SUB CATEGORY",
-  "/festoffers": "FESTIVAL OFFERS", "/festofferstable": "FESTIVAL OFFERS",
+  "/sales": "SALES",
+  "/salestable": "SALES",
+  "/purchase": "PURCHASE",
+  "/purchasetable": "PURCHASE",
+  "/subcategory": "SUB CATEGORY",
+  "/subcategorytable": "SUB CATEGORY",
+  "/festoffers": "FESTIVAL OFFERS",
+  "/festofferstable": "FESTIVAL OFFERS",
   "/salesreturn": "SALES RETURN",
-  "/estimates": "ESTIMATE", "/estimatetable": "ESTIMATE",
-  "/payments": "PAYMENTS", "/paymentstable": "PAYMENTS",
-  "/receipts": "RECEIPTS", "/receiptstable": "RECEIPTS",
-  "/repairs": "REPAIRS", "/repairstable": "REPAIRS",
-  "/urd_purchase": "URD PURCHASE", "/urdpurchasetable": "URD PURCHASE",
-  "/orders": "ORDERS", "/orderstable": "ORDERS",
-  "/customermaster": "CUSTOMERS", "/customerstable": "CUSTOMERS",
-  "/suppliermaster": "SUPPLIERS", "/suppliertable": "SUPPLIERS",
-  "/itemmaster": "CATEGORY", "/itemmastertable": "CATEGORY",
+  "/estimates": "ESTIMATE",
+  "/estimatetable": "ESTIMATE",
+  "/payments": "PAYMENTS",
+  "/paymentstable": "PAYMENTS",
+  "/receipts": "RECEIPTS",
+  "/receiptstable": "RECEIPTS",
+  "/repairs": "REPAIRS",
+  "/repairstable": "REPAIRS",
+  "/urd_purchase": "URD PURCHASE",
+  "/urdpurchasetable": "URD PURCHASE",
+  "/orders": "ORDERS",
+  "/orderstable": "ORDERS",
+  "/customermaster": "CUSTOMERS",
+  "/customerstable": "CUSTOMERS",
+  "/suppliermaster": "SUPPLIERS",
+  "/suppliertable": "SUPPLIERS",
+  "/itemmaster": "CATEGORY",
+  "/itemmastertable": "CATEGORY",
   "/purity": "PURITY",
   "/metaltype": "METAL TYPE",
   "/designmaster": "DESIGN MASTER",
-  "/accounts": "ACCOUNTS", "/accountstable": "ACCOUNTS",
-  "/workermaster": "WORKERS", "/workerstable": "WORKERS",
+  "/accounts": "ACCOUNTS",
+  "/accountstable": "ACCOUNTS",
+  "/workermaster": "WORKERS",
+  "/workerstable": "WORKERS",
   "/rates": "RATES",
   "/company_info": "COMPANY INFO",
   "/permission": "PERMISSION",
   "/role-permissions": "ROLE PERMISSIONS",
   "/stockEntryTable": "STOCK",
-  "/usertable": "USER", "/usermaster": "USER",
+  "/usertable": "USER",
+  "/usermaster": "USER",
 };
 
 function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState(null);
+
+  // NEW: Controls nested submenu
+  const [openSub, setOpenSub] = useState(null);
+
   const { userName } = useContext(AuthContext);
   const location = useLocation();
   const navigate = useNavigate();
+
   const { can, isAdmin, loading } = usePermission();
 
   // Clear page-specific localStorage when leaving /purchase and /orders
@@ -112,6 +161,7 @@ function Navbar() {
     if (location.pathname !== "/purchase") {
       localStorage.removeItem("tableData");
     }
+
     if (location.pathname !== "/orders") {
       localStorage.removeItem("orderDetails");
       localStorage.removeItem("paymentDetails");
@@ -124,10 +174,15 @@ function Navbar() {
   // Per-tab id (URL -> sessionStorage -> new UUID)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    let tabId = params.get("tabId") || sessionStorage.getItem("tabId");
+
+    let tabId =
+      params.get("tabId") || sessionStorage.getItem("tabId");
+
     if (!tabId) {
       tabId = crypto.randomUUID();
+
       sessionStorage.setItem("tabId", tabId);
+
       window.history.replaceState(
         {},
         "",
@@ -138,6 +193,7 @@ function Navbar() {
 
   const closeAll = () => {
     setOpenMenu(null);
+    setOpenSub(null);
     setIsOpen(false);
   };
 
@@ -168,14 +224,14 @@ function Navbar() {
   const isVisible = (item) => {
     if (item.adminOnly) return isAdmin;
     if (loading) return false;
+
     return can(item.module, "view");
   };
 
   const renderMenu = (key) => {
     const menu = MENUS[key];
 
-    // Admin-only items (Settings, Role Based Permissions) are completely
-    // hidden for non-admins, like the old code. No locked/greyed row.
+    // Existing admin-only visibility logic
     const itemsWithState = menu.items
       .filter((item) => !item.adminOnly || isAdmin)
       .map((item) => ({
@@ -184,15 +240,20 @@ function Navbar() {
       }));
 
     const anyVisible = itemsWithState.some((x) => x.visible);
+
     if (!anyVisible) return null;
 
     const open = openMenu === key;
+
     return (
       <div
         key={key}
         className="navbar-dropdown"
         onMouseEnter={() => setOpenMenu(key)}
-        onMouseLeave={() => setOpenMenu(null)}
+        onMouseLeave={() => {
+          setOpenMenu(null);
+          setOpenSub(null);
+        }}
       >
         <span className="navbar-dropdown-title">
           {menu.title}{" "}
@@ -201,10 +262,69 @@ function Navbar() {
             className="dropdown-arrow-icon"
           />
         </span>
+
         {open && (
           <div className="navbar-dropdown-content">
-            {itemsWithState.map(({ item, visible }) =>
-              visible ? (
+            {itemsWithState.map(({ item, visible }) => {
+              // NEW: Nested submenu support
+              if (item.children) {
+                return visible ? (
+                  <div
+                    key={item.label}
+                    style={{
+                      position: "relative",
+                    }}
+                    onMouseEnter={() => setOpenSub(item.label)}
+                    onMouseLeave={() => setOpenSub(null)}
+                  >
+                    <span
+                      style={{
+                        padding: "8px 15px",
+                        display: "block",
+                        cursor: "pointer",
+                        fontSize: "14px",
+                      }}
+                    >
+                      {item.label} ▸
+                    </span>
+
+                    {openSub === item.label && (
+                      <div
+                        style={{
+                          position: "absolute",
+                          left: "100%",
+                          top: 0,
+                          background: "#fff",
+                          minWidth: 150,
+                          boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
+                          zIndex: 1000,
+                        }}
+                      >
+                        {item.children.map((c) => (
+                          <Link
+                            key={c.to}
+                            to={c.to}
+                            onClick={closeAll}
+                            className={isItemActive(c)}
+                            style={{
+                              display: "block",
+                              padding: "8px 15px",
+                              color: "#333",
+                              textDecoration: "none",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {c.label}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : null;
+              }
+
+              // EXISTING: Normal menu items and permission handling
+              return visible ? (
                 <Link
                   key={item.to}
                   to={item.to}
@@ -230,10 +350,13 @@ function Navbar() {
                   }}
                 >
                   {item.label}
-                  <i className="bi bi-lock-fill" style={{ fontSize: 10 }}></i>
+                  <i
+                    className="bi bi-lock-fill"
+                    style={{ fontSize: 10 }}
+                  ></i>
                 </span>
-              )
-            )}
+              );
+            })}
           </div>
         )}
       </div>
@@ -267,7 +390,9 @@ function Navbar() {
               onClick={closeAll}
               style={{
                 color:
-                  location.pathname === "/dashboard" ? "#a36e29" : "black",
+                  location.pathname === "/dashboard"
+                    ? "#a36e29"
+                    : "black",
                 backgroundColor: "transparent",
                 textDecoration: "none",
               }}
@@ -282,15 +407,21 @@ function Navbar() {
         <div>
           <span>
             {HEADINGS[location.pathname] && (
-              <h1 className="path-heading">{HEADINGS[location.pathname]}</h1>
+              <h1 className="path-heading">
+                {HEADINGS[location.pathname]}
+              </h1>
             )}
           </span>
         </div>
       </nav>
 
       <div className="username">{userName}</div>
+
       <div className="navbar-logout">
-        <button className="logout-button" onClick={handleLogout}>
+        <button
+          className="logout-button"
+          onClick={handleLogout}
+        >
           <FaSignOutAlt size={18} /> Logout
         </button>
       </div>

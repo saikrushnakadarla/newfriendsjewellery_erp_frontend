@@ -83,6 +83,15 @@ import Permission from "./Components/Permission"
 import RolePermissions from "./Components/RolePermissions/RolePermissions";
 import StockTransfer from './Components/Modules/Transactions/StockEntry/StockTransfer';
 
+import BranchSales1 from "./Components/Modules/Reports/BranchReports/BranchSales1";
+import BranchSales2 from "./Components/Modules/Reports/BranchReports/BranchSales2";
+import BranchSales3 from "./Components/Modules/Reports/BranchReports/BranchSales3";
+import BranchPurchase1 from "./Components/Modules/Reports/BranchReports/BranchPurchase1";
+import BranchPurchase2 from "./Components/Modules/Reports/BranchReports/BranchPurchase2";
+import BranchPurchase3 from "./Components/Modules/Reports/BranchReports/BranchPurchase3";
+
+
+
 function App() {
   const location = useLocation();
 
@@ -190,6 +199,15 @@ function App() {
   path="/role-permissions"
   element={<RolePermissions />}
 />
+
+<Route path="/branch1-sales" element={<BranchSales1 />} />
+<Route path="/branch2-sales" element={<BranchSales2 />} />
+<Route path="/branch3-sales" element={<BranchSales3 />} />
+<Route path="/branch1-purchase" element={<BranchPurchase1 />} />
+<Route path="/branch2-purchase" element={<BranchPurchase2 />} />
+<Route path="/branch3-purchase" element={<BranchPurchase3 />} />
+
+
         </Routes>
       </AuthProvider>
     </>
