@@ -91,6 +91,12 @@ import BranchPurchase2 from "./Components/Modules/Reports/BranchReports/BranchPu
 import BranchPurchase3 from "./Components/Modules/Reports/BranchReports/BranchPurchase3";
 
 
+import ManufacturingTable from "./Components/Modules/Transactions/Manufacturing/ManufacturingTable";
+import ManufacturingForm from "./Components/Modules/Transactions/Manufacturing/ManufacturingForm";
+
+
+
+
 
 function App() {
   const location = useLocation();
@@ -206,6 +212,9 @@ function App() {
 <Route path="/branch1-purchase" element={<BranchPurchase1 />} />
 <Route path="/branch2-purchase" element={<BranchPurchase2 />} />
 <Route path="/branch3-purchase" element={<BranchPurchase3 />} />
+
+<Route path="/manufacturingtable" element={<ManufacturingTable />} />
+<Route path="/manufacturing" element={<ManufacturingForm />} />
 
 
         </Routes>

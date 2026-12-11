@@ -69,6 +69,7 @@ const MODULE_GROUPS = [
       { id: "repairs", name: "Repairs" },
       { id: "orders", name: "Orders" },
       { id: "urd_purchase", name: "URD Purchase" },
+      { id: "manufacture", name: "Manufacture" }, // NEW
       { id: "ledger", name: "Ledger" },
       { id: "profit_loss", name: "Profit & Loss" },
       { id: "balance_sheet", name: "Balance Sheet" },
@@ -261,7 +262,9 @@ function RolePermissions() {
 
   const getGroupTotalCount = (group) =>
     group.modules.reduce((total, module) => {
-      return total + ACTIONS.filter((action) => isActionAllowed(module.id, action)).length;
+      return (
+        total + ACTIONS.filter((action) => isActionAllowed(module.id, action)).length
+      );
     }, 0);
 
   const handleSave = async () => {

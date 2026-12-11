@@ -23,7 +23,54 @@ const RepairsTable = () => {
         const result = await response.json();
 
         // If the result is not an array, wrap it in an array
-        setData(Array.isArray(result) ? result : [result]);
+        const repairs = Array.isArray(result) ? result : [result];
+
+        // ===== Fetch accounts to resolve worker name =====
+        let accounts = [];
+        try {
+          const accRes = await fetch(`${baseURL}/get/account-details`);
+          if (!accRes.ok) {
+            console.warn(`Accounts API failed with status: ${accRes.status}`);
+          } else {
+            const accData = await accRes.json();
+            accounts = Array.isArray(accData)
+              ? accData
+              : accData?.data || accData?.accounts || accData?.result || [];
+          }
+        } catch (err) {
+          console.error('Error fetching accounts:', err);
+        }
+
+        // account_id -> account_name
+        const idMap = {};
+        // mobile -> account_name (fallback)
+        const mobileMap = {};
+
+        accounts.forEach((acc) => {
+          idMap[String(acc.account_id).trim()] = acc.account_name;
+          if (acc.mobile) {
+            mobileMap[String(acc.mobile).trim()] = acc.account_name;
+          }
+        });
+
+        // worker_id === account_id  =>  worker_name = account_name
+        const merged = repairs.map((r) => {
+          const byId =
+            r.worker_id !== null && r.worker_id !== undefined && r.worker_id !== ''
+              ? idMap[String(r.worker_id).trim()]
+              : undefined;
+
+          const byMobile = r.worker_mobile
+            ? mobileMap[String(r.worker_mobile).trim()]
+            : undefined;
+
+          return {
+            ...r,
+            worker_name: (byId || byMobile || '').toString().trim(),
+          };
+        });
+
+        setData(merged);
       } catch (error) {
         console.error('Error fetching data:', error);
       } finally {
@@ -49,6 +96,8 @@ const RepairsTable = () => {
       "Purity": row.purity,
       "Total Amount": row.total_amt ? Number(row.total_amt).toFixed(2) : "0.00",
       "Status": row.status,
+      "Worker Name": row.worker_name || "",
+      "Worker Phone": row.worker_mobile || "",
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(excelData);
@@ -127,6 +176,16 @@ const RepairsTable = () => {
       {
         Header: 'Status',
         accessor: 'status',
+      },
+      {
+        Header: 'Worker Name',
+        id: 'worker_name',
+        accessor: row => row.worker_name || '-',
+      },
+      {
+        Header: 'Worker Phone',
+        id: 'worker_mobile',
+        accessor: row => row.worker_mobile || '-',
       },
     ],
     []

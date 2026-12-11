@@ -292,12 +292,25 @@ const RepairsTable = () => {
 
       // Calculate total Gross Weight for each tag_id
       const tagTotals = {};
+      // NEW: Sold Gross Weight for each tag_id
+      const soldQtyMap = {};
       if (tagData?.result) {
         tagData.result.forEach((entry) => {
-          if (!tagTotals[entry.tag_id]) {
-            tagTotals[entry.tag_id] = 0;
+          const key = String(entry.tag_id);
+
+          if (!tagTotals[key]) {
+            tagTotals[key] = 0;
           }
-          tagTotals[entry.tag_id] += parseFloat(entry.Gross_Weight) || 0;
+          tagTotals[key] += parseFloat(entry.Gross_Weight) || 0;
+
+          // NEW: Sold quantity = Gross Weight of tags whose Status is "Sold"
+          if (!soldQtyMap[key]) {
+            soldQtyMap[key] = 0;
+          }
+          const status = String(entry.Status || "").trim().toLowerCase();
+          if (status === "sold") {
+            soldQtyMap[key] += parseFloat(entry.Gross_Weight) || 0;
+          }
         });
       }
 
@@ -307,6 +320,19 @@ const RepairsTable = () => {
         const totalBalance = filteredRateCuts.reduce((sum, rateCut) => sum + parseFloat(rateCut.balance_amount || 0), 0);
         return totalBalance.toFixed(2);
       };
+
+      // NEW: Per-product Sold / Available + overall totals for this invoice
+      const productRows = productBalances.map((product) => {
+        const soldQty = soldQtyMap[String(product.tag_id)] || 0;
+        const availableQty = Math.max(
+          0,
+          (parseFloat(product.gross_weight) || 0) - soldQty
+        );
+        return { product, soldQty, availableQty };
+      });
+
+      const totalSoldQty = productRows.reduce((sum, r) => sum + r.soldQty, 0);
+      const totalAvailableQty = productRows.reduce((sum, r) => sum + r.availableQty, 0);
 
       const expandedContent = (
         <div style={{ overflowX: "auto", maxWidth: "100%" }}>
@@ -327,16 +353,18 @@ const RepairsTable = () => {
                 <th>Bal Amt</th>
                 <th>Tags Total</th>
                 <th>Diff</th>
+                <th>Sold Qty</th>{/* NEW */}
+                <th>Available Qty</th>{/* NEW */}
                 <th>Excess/Short</th>
                 {/* <th>Claim</th>
                 <th>Actions</th> */}
               </tr>
             </thead>
             <tbody style={{ fontSize: "14px" }}>
-              {productBalances.map((product, idx) => {
+              {productRows.map(({ product, soldQty, availableQty }, idx) => {
                 const balPcs = product.balance?.bal_pcs || 0;
                 const balGrossWeight = product.balance?.bal_gross_weight || 0;
-                const tagTotal = tagTotals[product.tag_id] || 0;
+                const tagTotal = tagTotals[String(product.tag_id)] || 0;
                 const diff = parseFloat(product.gross_weight) - tagTotal;
 
                 const isTagEntryDisabled =
@@ -368,6 +396,8 @@ const RepairsTable = () => {
                     <td>{getBalanceAmountForProduct(product.id)}</td>
                     <td>{tagTotal.toFixed(3)}</td> {/* Display Tags Total */}
                     <td>{diff.toFixed(3)}</td> {/* Display Difference */}
+                    <td>{soldQty.toFixed(3)}</td> {/* NEW: Sold Qty */}
+                    <td>{availableQty.toFixed(3)}</td> {/* NEW: Available Qty */}
                     <td>
                       {parseFloat(product.gross_weight) > tagTotal ? "Short" : "Excess"}
                     </td>
@@ -426,6 +456,20 @@ const RepairsTable = () => {
               })}
             </tbody>
           </Table>
+
+          {/* NEW: Totals shown below the table */}
+          <div
+            style={{
+              display: "flex",
+              gap: "40px",
+              padding: "8px 4px",
+              fontSize: "15px",
+              fontWeight: "bold",
+            }}
+          >
+            <div>Total Sold Quantity: {totalSoldQty.toFixed(3)}</div>
+            <div>Total Available Quantity: {totalAvailableQty.toFixed(3)}</div>
+          </div>
         </div>
       );
 

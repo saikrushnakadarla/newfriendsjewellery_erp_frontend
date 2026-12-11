@@ -101,21 +101,22 @@ const StockEntryTable = (selectedProduct) => {
   }, [formData.Purity, formData.rate_24k]);
 
   useEffect(() => {
-    fetch(`${baseURL}/get/opening-tags-entry`)
-      .then((response) => {
-        if (!response.ok) throw new Error("Failed to fetch stock entries");
-        return response.json();
-      })
-      .then((data) => {
-        const availableData = data.result.filter(
-          (item) => item.Status === "Available",
-        );
-        setData(availableData);
-      })
-      .catch((error) => {
-        console.error("Error fetching stock entries:", error);
-      });
-  }, []);
+  fetch(`${baseURL}/get/opening-tags-entry`)
+    .then((response) => {
+      if (!response.ok) throw new Error("Failed to fetch stock entries");
+      return response.json();
+    })
+    .then((data) => {
+      // Keep both Available and Sold records
+      const stockData = (data.result || []).filter(
+        (item) => item.Status === "Available" || item.Status === "Sold",
+      );
+      setData(stockData);
+    })
+    .catch((error) => {
+      console.error("Error fetching stock entries:", error);
+    });
+}, []);
 
   useEffect(() => {
     const grossWeight = parseFloat(formData.Gross_Weight) || 0;

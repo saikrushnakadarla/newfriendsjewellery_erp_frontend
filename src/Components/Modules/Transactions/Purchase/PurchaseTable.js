@@ -187,6 +187,7 @@ const PurchaseTable = () => {
 
       const tagTotals = {};
       const taggedPcs = {};
+      const soldPcsMap = {}; // NEW: sold gross weight per tag_id
       if (tagData?.result) {
         tagData.result.forEach((entry) => {
           if (!tagTotals[entry.tag_id]) tagTotals[entry.tag_id] = 0;
@@ -195,6 +196,20 @@ const PurchaseTable = () => {
         tagData.result.forEach((entry) => {
           if (!taggedPcs[entry.tag_id]) taggedPcs[entry.tag_id] = 0;
           taggedPcs[entry.tag_id] += parseFloat(entry.pcs) || 0;
+        });
+
+        // NEW: Sold quantity = total Gross Weight of tags whose Status is Sold
+        tagData.result.forEach((entry) => {
+          const key = String(entry.tag_id);
+          const status = String(entry.Status || "")
+            .trim()
+            .toLowerCase();
+
+          if (!soldPcsMap[key]) soldPcsMap[key] = 0;
+
+          if (status === "sold") {
+            soldPcsMap[key] += Number(entry.Gross_Weight) || 0;
+          }
         });
       }
 
@@ -230,6 +245,8 @@ const PurchaseTable = () => {
                 <th>Tag Pcs</th>
                 <th>Tags Total</th>
                 <th>Diff</th>
+                <th>Sold Qty</th> {/* NEW */}
+                <th>Available Qty</th> {/* NEW */}
                 <th>Excess/Short</th>
                 <th>Claim</th>
                 <th>Actions</th>
@@ -241,6 +258,12 @@ const PurchaseTable = () => {
                 const balGrossWeight = product.balance?.bal_gross_weight || 0;
                 const tagTotal = tagTotals[product.tag_id] || 0;
                 const taggedPieces = taggedPcs[product.tag_id] || 0;
+                const soldQty = soldPcsMap[String(product.tag_id)] || 0; // NEW
+                // NEW: Available = Purchase Gross Weight - Sold Qty
+                const availableQty = Math.max(
+                  0,
+                  (parseFloat(product.gross_weight) || 0) - soldQty
+                );
                 const diff = parseFloat(product.gross_weight) - tagTotal;
 
                 const isTagEntryDisabled =
@@ -279,6 +302,8 @@ const PurchaseTable = () => {
                     <td>{taggedPieces}</td>
                     <td>{tagTotal.toFixed(3)}</td>
                     <td>{diff.toFixed(3)}</td>
+                    <td>{soldQty.toFixed(3)}</td> {/* NEW */}
+                    <td>{availableQty.toFixed(3)}</td> {/* NEW */}
                     <td>
                       {parseFloat(product.gross_weight) > tagTotal
                         ? "Short"

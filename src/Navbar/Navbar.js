@@ -1,4 +1,3 @@
-
 import React, { useState, useContext, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -51,11 +50,13 @@ const MENUS = {
       { label: "Purchase", to: "/purchasetable", module: "purchase", also: ["/purchase"] },
       { label: "Repairs", to: "/repairstable", module: "repairs", also: ["/repairs"] },
       { label: "Orders", to: "/orderstable", module: "orders", also: ["/orders"] },
+      { label: "URD Purchase", to: "/urdpurchasetable", module: "urd_purchase", also: ["/urd_purchase"] },
+      // Permission id is "manufacture" (matches Role Permissions page + backend)
+      { label: "Manufacturing", to: "/manufacturingtable", module: "manufacture", also: ["/manufacturing"] },
       { label: "Ledger", to: "/ledger", module: "ledger" },
       { label: "Profit & Loss", to: "/profit-loss", module: "profit_loss" },
       { label: "Balance Sheet", to: "/balance-sheet", module: "balance_sheet" },
       { label: "Trial Balance", to: "/trial-balance", module: "trial_balance" },
-      { label: "URD Purchase", to: "/urdpurchasetable", module: "urd_purchase", also: ["/urd_purchase"] },
     ],
   },
 
@@ -104,6 +105,8 @@ const HEADINGS = {
   "/salestable": "SALES",
   "/purchase": "PURCHASE",
   "/purchasetable": "PURCHASE",
+  "/manufacturing": "MANUFACTURING",
+  "/manufacturingtable": "MANUFACTURING",
   "/subcategory": "SUB CATEGORY",
   "/subcategorytable": "SUB CATEGORY",
   "/festoffers": "FESTIVAL OFFERS",
@@ -147,7 +150,7 @@ function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState(null);
 
-  // NEW: Controls nested submenu
+  // Controls nested submenu
   const [openSub, setOpenSub] = useState(null);
 
   const { userName } = useContext(AuthContext);
@@ -162,7 +165,7 @@ function Navbar() {
       localStorage.removeItem("tableData");
     }
 
-    if (location.pathname !== "/orders") {
+    if (!["/orders", "/manufacturing"].includes(location.pathname)) {
       localStorage.removeItem("orderDetails");
       localStorage.removeItem("paymentDetails");
       localStorage.removeItem("oldTableData");
@@ -175,8 +178,7 @@ function Navbar() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
 
-    let tabId =
-      params.get("tabId") || sessionStorage.getItem("tabId");
+    let tabId = params.get("tabId") || sessionStorage.getItem("tabId");
 
     if (!tabId) {
       tabId = crypto.randomUUID();
@@ -231,7 +233,7 @@ function Navbar() {
   const renderMenu = (key) => {
     const menu = MENUS[key];
 
-    // Existing admin-only visibility logic
+    // Admin-only visibility logic
     const itemsWithState = menu.items
       .filter((item) => !item.adminOnly || isAdmin)
       .map((item) => ({
@@ -266,7 +268,7 @@ function Navbar() {
         {open && (
           <div className="navbar-dropdown-content">
             {itemsWithState.map(({ item, visible }) => {
-              // NEW: Nested submenu support
+              // Nested submenu support
               if (item.children) {
                 return visible ? (
                   <div
@@ -323,7 +325,7 @@ function Navbar() {
                 ) : null;
               }
 
-              // EXISTING: Normal menu items and permission handling
+              // Normal menu items and permission handling
               return visible ? (
                 <Link
                   key={item.to}
@@ -335,7 +337,7 @@ function Navbar() {
                 </Link>
               ) : (
                 <span
-                  key={item.to}
+                  key={item.to || item.label}
                   className="navbar-item-disabled"
                   title="You don't have Read permission for this module"
                   style={{
@@ -350,10 +352,7 @@ function Navbar() {
                   }}
                 >
                   {item.label}
-                  <i
-                    className="bi bi-lock-fill"
-                    style={{ fontSize: 10 }}
-                  ></i>
+                  <i className="bi bi-lock-fill" style={{ fontSize: 10 }}></i>
                 </span>
               );
             })}
@@ -366,11 +365,7 @@ function Navbar() {
   return (
     <header className="navbar-header">
       <div className="navbar-brand">
-        <img
-          src={logo}
-          alt="Logo"
-          style={{ width: "110px", height: "60px" }}
-        />
+        <img src={logo} alt="Logo" style={{ width: "110px", height: "60px" }} />
       </div>
 
       <div
@@ -389,10 +384,7 @@ function Navbar() {
               to="/dashboard"
               onClick={closeAll}
               style={{
-                color:
-                  location.pathname === "/dashboard"
-                    ? "#a36e29"
-                    : "black",
+                color: location.pathname === "/dashboard" ? "#a36e29" : "black",
                 backgroundColor: "transparent",
                 textDecoration: "none",
               }}
@@ -407,9 +399,7 @@ function Navbar() {
         <div>
           <span>
             {HEADINGS[location.pathname] && (
-              <h1 className="path-heading">
-                {HEADINGS[location.pathname]}
-              </h1>
+              <h1 className="path-heading">{HEADINGS[location.pathname]}</h1>
             )}
           </span>
         </div>
@@ -418,10 +408,7 @@ function Navbar() {
       <div className="username">{userName}</div>
 
       <div className="navbar-logout">
-        <button
-          className="logout-button"
-          onClick={handleLogout}
-        >
+        <button className="logout-button" onClick={handleLogout}>
           <FaSignOutAlt size={18} /> Logout
         </button>
       </div>
