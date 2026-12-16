@@ -22,6 +22,8 @@ const SalesForm = () => {
   const navigate = useNavigate();
   const [showPDFDownload, setShowPDFDownload] = useState(false);
   const [customers, setCustomers] = useState([]);
+  // Workers (account group "Employee Compensation") for the Worker Name dropdown
+  const [workers, setWorkers] = useState([]);
   const [metal, setMetal] = useState("");
   const [selectedMobile, setSelectedMobile] = useState("");
 
@@ -103,6 +105,8 @@ const SalesForm = () => {
         const result = await response.json();
         const filteredCustomers = result.filter(item => item.account_group === 'CUSTOMERS' || item.account_group === 'SUPPLIERS');
         setCustomers(filteredCustomers);
+        // workers for the Worker Name dropdown
+        setWorkers(result.filter(item => item.account_group === 'Employee Compensation'));
       } catch (error) {
         console.error('Error fetching customers:', error);
       }
@@ -126,6 +130,18 @@ const SalesForm = () => {
 
   useEffect(() => {
     localStorage.setItem('orderDetails', JSON.stringify(orderDetails));
+  }, [orderDetails]);
+
+  // When editing an existing order, pre-fill the worker fields from the saved rows
+  useEffect(() => {
+    if (!formData.worker_name && orderDetails[0]?.worker_name) {
+      setFormData((prev) => ({
+        ...prev,
+        worker_name: orderDetails[0].worker_name || "",
+        worker_mobile: orderDetails[0].worker_mobile || "",
+      }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderDetails]);
 
   useEffect(() => {
@@ -494,6 +510,8 @@ const SalesForm = () => {
       aadhar_card: "",
       gst_in: "",
       pan_card: "",
+      worker_name: "",
+      worker_mobile: "",
       date: "",
       order_number: "",
     });
@@ -688,68 +706,96 @@ const SalesForm = () => {
     localStorage.removeItem(`discount`);
   };
 
-  const handleSave = async () => {
-    if (!formData.account_name || !formData.mobile) {
-      alert("Please select the Customer");
-      return;
-    }
+ 
+const handleSave = async () => {
+  if (!formData.account_name || !formData.mobile) {
+    alert("Please select the Customer");
+    return;
+  }
 
-    const dataToSave = {
-      orderDetails: orderDetails.map(item => ({
-        ...item,
-        customer_id: formData.customer_id,
-        mobile: formData.mobile,
-        account_name: formData.account_name,
-        email: formData.email,
-        address1: formData.address1,
-        address2: formData.address2,
-        city: formData.city,
-        pincode: formData.pincode,
-        state: formData.state,
-        state_code: formData.state_code,
-        aadhar_card: formData.aadhar_card,
-        gst_in: formData.gst_in,
-        pan_card: formData.pan_card,
-        terms: formData.terms,
-        cash_amount: paymentDetails.cash_amount || 0,
-        card_amount: paymentDetails.card || 0,
-        card_amt: paymentDetails.card_amt || 0,
-        chq: paymentDetails.chq || "",
-        chq_amt: paymentDetails.chq_amt || 0,
-        online: paymentDetails.online || "",
-        online_amt: paymentDetails.online_amt || 0,
-        
-      })),
-      oldItems: oldSalesData,
-      memberSchemes: schemeSalesData,
-      oldItemsAmount: oldItemsAmount || 0,
-      schemeAmount: schemeAmount || 0,
-      salesNetAmount: salesAmountToPass || 0,
-      advanceAmount: advanceAmount || 0,
-      customerImage: customerImage,
-    };
+  if (!orderDetails.length) {
+    alert("Please add at least one product");
+    return;
+  }
 
-    console.log("Payload to be sent:", JSON.stringify(dataToSave, null, 2));
-    try {
-      const existingDetails = JSON.parse(localStorage.getItem('orderDetails')) || [];
+  const dataToSave = {
+    orderDetails: orderDetails.map((item) => ({
+      ...item,
 
-      if (existingDetails.length > 0) {
-        navigate("/orderstable");
-        // navigate(-1); 
+      customer_id: formData.customer_id,
+      mobile: formData.mobile,
+      account_name: formData.account_name,
+      email: formData.email,
+      address1: formData.address1,
+      address2: formData.address2,
+      city: formData.city,
+      pincode: formData.pincode,
+      state: formData.state,
+      state_code: formData.state_code,
+      aadhar_card: formData.aadhar_card,
+      gst_in: formData.gst_in,
+      pan_card: formData.pan_card,
 
-      }
-      navigate(-1);
-      clearData();  // Ensure data is cleared before reloading
-      resetForm();
-      window.location.reload();
-      alert("Order added successfully");
-      // navigate(-1); 
-      await axios.post(`${baseURL}/save-order-details`, dataToSave);
-    } catch (error) {
-      console.error("Error saving data:", error);
-      alert("Error saving data");
-    }
+      // Worker details
+      worker_name: formData.worker_name || "",
+      worker_mobile: formData.worker_mobile || "",
+
+      terms: formData.terms,
+
+      cash_amount: paymentDetails.cash_amount || 0,
+      card_amount: paymentDetails.card_amount || 0,
+      card_amt: paymentDetails.card_amt || 0,
+      chq: paymentDetails.chq || "",
+      chq_amt: paymentDetails.chq_amt || 0,
+      online: paymentDetails.online || "",
+      online_amt: paymentDetails.online_amt || 0,
+    })),
+
+    oldItems: oldSalesData,
+    memberSchemes: schemeSalesData,
+    oldItemsAmount: oldItemsAmount || 0,
+    schemeAmount: schemeAmount || 0,
+    salesNetAmount: salesAmountToPass || 0,
+    advanceAmount: advanceAmount || 0,
+    customerImage: customerImage,
   };
+
+  console.log("Worker details before saving:", {
+    worker_name: formData.worker_name,
+    worker_mobile: formData.worker_mobile,
+  });
+
+  console.log("Order payload:", dataToSave);
+
+  try {
+    // Save first. Do not navigate or reload before this request completes.
+    const response = await axios.post(
+      `${baseURL}/save-order-details`,
+      dataToSave
+    );
+
+    console.log("Order saved successfully:", response.data);
+
+    alert("Order added successfully");
+
+    // Clear data only after successful API response.
+    clearData();
+    resetForm();
+
+    navigate("/orderstable");
+
+  } catch (error) {
+    console.error(
+      "Error saving order:",
+      error.response?.data || error.message
+    );
+
+    alert(
+      error.response?.data?.message || "Error saving order"
+    );
+  }
+};
+
 
   const resetSaleReturnForm = () => {
     setReturnData({
@@ -773,6 +819,7 @@ const SalesForm = () => {
                 handleCustomerChange={handleCustomerChange}
                 handleAddCustomer={handleAddCustomer}
                 customers={customers}
+                workers={workers}
                 setSelectedMobile={setSelectedMobile}
                 customerImage={customerImage}
                 setCustomerImage={setCustomerImage}

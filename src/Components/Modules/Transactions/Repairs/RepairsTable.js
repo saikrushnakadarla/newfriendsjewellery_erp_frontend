@@ -11,11 +11,33 @@ import PDFLayout from "./Invoice";
 import { pdf } from "@react-pdf/renderer";
 import Swal from "sweetalert2";
 import InvoicePDFLayout from "./TaxInvoiceA4";
+import RepairWorkerInvoice from "./RepairWorkerInvoice"; // worker copy of invoice
 import usePermission from "../../../../Components/hooks/usePermissions";
 
-// NEW: account group used to list workers (same filter as the Workers table).
-// To list ALL accounts in the dropdown, remove the .filter() in fetchWorkers.
+// Account group used to list workers.
 const WORKER_GROUP = "Employee Compensation";
+
+const EMPTY_ASSIGNED = {
+  item_name: "",
+  purity: "",
+  qty: "",
+  weight: "",
+  rate_type: "",
+  rate: "",
+  amount: "",
+};
+
+const downloadBlob = (blob, fileName) => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const RepairsTable = () => {
   const navigate = useNavigate();
@@ -29,34 +51,21 @@ const RepairsTable = () => {
   const { mobile } = location.state || {};
   const initialSearchValue = location.state?.mobile || "";
   const [editData, setEditData] = useState(null);
-  const [assignedData, setAssignedData] = useState({
-    item_name: "",
-    purity: "",
-    qty: "",
-    weight: "",
-    rate_type: "",
-    rate: "",
-    amount: "",
-  });
+  const [assignedData, setAssignedData] = useState(EMPTY_ASSIGNED);
   const [tempTableData, setTempTableData] = useState([]);
   const [mcForRepair, setMcForRepair] = useState("");
   const [totalAmount, setTotalAmount] = useState(0);
-  const [receivedData, setReceivedData] = useState({
-    gross_wt_after_repair: "",
-    total_amt: "",
-  });
   const [isEditing, setIsEditing] = useState(false);
   const [editIndex, setEditIndex] = useState(null);
   const [isModalOpen, setModalOpen] = useState(false);
   const [repairDetails, setRepairDetails] = useState(null);
-  const [repairInvoiceDetails, setRepairInvoiceDetails] = useState({});
+  const [isReceiving, setIsReceiving] = useState(false);
 
-  // NEW: workers list + selected worker for each modal
+  // workers list + selected worker for each modal
   const [workers, setWorkers] = useState([]);
   const [assignWorkerId, setAssignWorkerId] = useState("");
   const [receiveWorkerId, setReceiveWorkerId] = useState("");
 
-  // Role-based permissions for Repairs module
   const {
     canView,
     canCreate,
@@ -66,9 +75,7 @@ const RepairsTable = () => {
   } = usePermission("repairs");
 
   useEffect(() => {
-    if (mobile) {
-      console.log("Selected Mobile from Dashboard:", mobile);
-    }
+    if (mobile) console.log("Selected Mobile from Dashboard:", mobile);
   }, [mobile]);
 
   const fetchRepairs = async () => {
@@ -85,11 +92,10 @@ const RepairsTable = () => {
       const response = await axios.get(`${baseURL}/assigned-repairdetails`);
       setAssignedRepairDetails(response.data);
     } catch (error) {
-      console.error("Error fetching repairs:", error);
+      console.error("Error fetching assigned repair details:", error);
     }
   };
 
-  // NEW: fetch workers from account-details
   const fetchWorkers = async () => {
     try {
       const response = await axios.get(`${baseURL}/get/account-details`);
@@ -104,55 +110,38 @@ const RepairsTable = () => {
   useEffect(() => {
     fetchRepairs();
     fetchAssignedRepairDetails();
-    fetchWorkers(); // NEW
+    fetchWorkers();
   }, []);
 
-  // NEW: look up a worker by account_id (used for name <-> mobile sync and the table)
   const getWorker = (id) =>
     workers.find((w) => String(w.account_id) === String(id));
 
+  /* ----------------------- status dropdown actions ----------------------- */
   const handleActionChange = async (repairId, action) => {
-    if (!canEdit) return; // Block status update if no edit permission
+    if (!canEdit) return;
+
+    const repair = repairs.find((r) => r.repair_id === repairId);
 
     if (action === "Assign to Workshop") {
-      const repair = repairs.find((repair) => repair.repair_id === repairId);
       setSelectedRepair(repair);
-      setAssignWorkerId(repair?.worker_id || ""); // NEW
+      setAssignWorkerId(repair?.worker_id || "");
       setShowModal(true);
     } else if (action === "Receive from Workshop") {
-      const repair = repairs.find((repair) => repair.repair_id === repairId);
       setSelectedRepair(repair);
-      setReceiveWorkerId(repair?.worker_id || ""); // NEW: pre-filled from Assign step
+      setReceiveWorkerId(repair?.worker_id || "");
+      setMcForRepair(""); // reset so a previous repair's MC doesn't leak in
       setShowReceiveModal(true);
     } else if (action === "Delivered to Customer") {
       try {
-        await updateRepairStatus(repairId, "Delivered to Customer");
-        const repair = repairs.find((repair) => repair.repair_id === repairId);
         if (!repair) {
           console.error("Repair data not found!");
           return;
         }
-
-        const repairDetails = Array.isArray(repair.repairDetails)
-          ? repair.repairDetails
-          : repair.repairDetails
-          ? [repair.repairDetails]
-          : [];
+        await updateRepairStatus(repairId, "Delivered to Customer");
 
         const pdfDoc = <PDFLayout formData={repair} />;
         const blob = await pdf(pdfDoc).toBlob();
-        const url = URL.createObjectURL(blob);
-
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `Repair_${repair.repair_no}_Delivery.pdf`;
-        document.body.appendChild(a);
-        a.click();
-
-        setTimeout(() => {
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
-        }, 100);
+        downloadBlob(blob, `Repair_${repair.repair_no}_Delivery.pdf`);
 
         fetchRepairs();
       } catch (error) {
@@ -169,25 +158,18 @@ const RepairsTable = () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ repairId, status }),
       });
-
-      if (!response.ok) {
-        console.error("Failed to update repair status");
-      }
+      if (!response.ok) console.error("Failed to update repair status");
     } catch (error) {
       console.error("Error updating repair status:", error);
     }
   };
 
+  /* ----------------------- assign modal (temp table) ----------------------- */
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     const newData = { ...assignedData, [name]: value };
 
-    if (
-      name === "qty" ||
-      name === "weight" ||
-      name === "rate_type" ||
-      name === "rate"
-    ) {
+    if (["qty", "weight", "rate_type", "rate"].includes(name)) {
       if (newData.rate_type === "Rate per Qty" && newData.qty && newData.rate) {
         newData.amount = newData.qty * newData.rate;
       } else if (
@@ -200,28 +182,21 @@ const RepairsTable = () => {
         newData.amount = "";
       }
     }
-
     setAssignedData(newData);
   };
 
+  const persistTemp = (rows) => {
+    setTempTableData(rows);
+    localStorage.setItem("tempTableData", JSON.stringify(rows));
+  };
+
   const handleAddToTable = () => {
-    const updatedData = [...tempTableData, assignedData];
-    setTempTableData(updatedData);
-    setAssignedData({
-      item_name: "",
-      purity: "",
-      qty: "",
-      weight: "",
-      rate_type: "",
-      rate: "",
-      amount: "",
-    });
-    localStorage.setItem("tempTableData", JSON.stringify(updatedData));
+    persistTemp([...tempTableData, assignedData]);
+    setAssignedData(EMPTY_ASSIGNED);
   };
 
   const handleEdit = (index) => {
-    const selectedData = tempTableData[index];
-    setAssignedData(selectedData);
+    setAssignedData(tempTableData[index]);
     setIsEditing(true);
     setEditIndex(index);
   };
@@ -229,51 +204,41 @@ const RepairsTable = () => {
   const handleUpdate = () => {
     const updatedData = [...tempTableData];
     updatedData[editIndex] = assignedData;
-    setTempTableData(updatedData);
-    setAssignedData({
-      item_name: "",
-      purity: "",
-      qty: "",
-      weight: "",
-      rate_type: "",
-      rate: "",
-      amount: "",
-    });
+    persistTemp(updatedData);
+    setAssignedData(EMPTY_ASSIGNED);
     setIsEditing(false);
     setEditIndex(null);
-    localStorage.setItem("tempTableData", JSON.stringify(updatedData));
   };
 
   const handleDeleteTempData = (index) => {
-    const updatedData = tempTableData.filter((_, i) => i !== index);
-    setTempTableData(updatedData);
-    localStorage.setItem("tempTableData", JSON.stringify(updatedData));
+    persistTemp(tempTableData.filter((_, i) => i !== index));
   };
 
   useEffect(() => {
     const storedData = localStorage.getItem("tempTableData");
-    if (storedData) {
-      setTempTableData(JSON.parse(storedData));
-    }
+    if (storedData) setTempTableData(JSON.parse(storedData));
   }, []);
 
   const handleSubmit = async () => {
-    // NEW: worker is required
     if (!assignWorkerId) {
       alert("Please select a worker.");
+      return;
+    }
+    if (tempTableData.length === 0) {
+      alert("Please add at least one assigned item.");
       return;
     }
     try {
       const requestData = tempTableData.map((data) => ({
         ...data,
         repair_id: selectedRepair.repair_id,
-        worker_id: Number(assignWorkerId), // NEW: account_id of the worker
-        worker_mobile: getWorker(assignWorkerId)?.mobile || null, // NEW
+        worker_id: Number(assignWorkerId),
+        worker_mobile: getWorker(assignWorkerId)?.mobile || null,
       }));
       await axios.post(`${baseURL}/assign/repairdetails`, requestData);
       alert("Repair Details assigned successfully!");
       setTempTableData([]);
-      setAssignWorkerId(""); // NEW
+      setAssignWorkerId("");
       localStorage.removeItem("tempTableData");
       setShowModal(false);
       fetchRepairs();
@@ -284,11 +249,8 @@ const RepairsTable = () => {
   };
 
   const handleDelete = (id) => {
-    if (!canDelete) return; // Block if no delete permission
-    const confirmDelete = window.confirm(
-      `Are you sure you want to delete this item?`
-    );
-    if (confirmDelete) {
+    if (!canDelete) return;
+    if (window.confirm("Are you sure you want to delete this item?")) {
       deleteRepairRecord(id);
     }
   };
@@ -297,98 +259,101 @@ const RepairsTable = () => {
     axios
       .delete(`${baseURL}/assigned-repairdetails/${id}`)
       .then(() => {
-        setAssignedRepairDetails((prevDetails) =>
-          prevDetails.filter((repair) => repair.id !== id)
-        );
+        setAssignedRepairDetails((prev) => prev.filter((r) => r.id !== id));
         fetchRepairs();
         fetchAssignedRepairDetails();
       })
-      .catch((error) => {
-        console.error("Error deleting repair:", error);
-      });
+      .catch((error) => console.error("Error deleting repair:", error));
   };
+
+  /* ----------------------------- receive modal ----------------------------- */
+  const assignedForSelected = useMemo(
+    () =>
+      selectedRepair
+        ? assignedRepairDetails.filter(
+            (r) => r.repair_id === selectedRepair.repair_id
+          )
+        : [],
+    [assignedRepairDetails, selectedRepair]
+  );
+
+  const grossWtAfterRepair = useMemo(() => {
+    if (!selectedRepair) return 0;
+    return (
+      Number(selectedRepair.gross_weight || 0) -
+      Number(selectedRepair.estimated_dust || 0) +
+      assignedForSelected.reduce((t, r) => t + Number(r.weight || 0), 0)
+    );
+  }, [selectedRepair, assignedForSelected]);
 
   useEffect(() => {
     if (selectedRepair) {
-      const fetchedTotal = assignedRepairDetails
-        .filter((repair) => repair.repair_id === selectedRepair.repair_id)
-        .reduce((total, repair) => total + Number(repair.amount || 0), 0);
-
+      const fetchedTotal = assignedForSelected.reduce(
+        (t, r) => t + Number(r.amount || 0),
+        0
+      );
       setTotalAmount(fetchedTotal + Number(mcForRepair || 0));
     }
-  }, [mcForRepair, selectedRepair, assignedRepairDetails]);
+  }, [mcForRepair, selectedRepair, assignedForSelected]);
 
   const handleReceiveInputChange = (e) => {
-    const { name, value } = e.target;
-    if (name === "mc_for_repair") {
-      setMcForRepair(value);
-    }
-    setReceivedData((prevData) => ({ ...prevData, [name]: value }));
+    if (e.target.name === "mc_for_repair") setMcForRepair(e.target.value);
   };
 
-  const handleReceiveSubmit = () => {
-    if (!selectedRepair) return;
+  // Marks the repair as received ONLY. Repairs are no longer posted to the
+  // opening_tags_entry (stock) table.
+  const handleReceiveSubmit = async () => {
+    if (!selectedRepair || isReceiving) return;
 
-    // NEW: worker is required
     if (!receiveWorkerId) {
       alert("Please select a worker.");
       return;
     }
 
-    const grossWtAfterRepair =
-      Number(selectedRepair.gross_weight || 0) -
-      Number(selectedRepair.estimated_dust || 0) +
-      assignedRepairDetails
-        .filter((repair) => repair.repair_id === selectedRepair.repair_id)
-        .reduce((total, repair) => total + Number(repair.weight || 0), 0);
-
+    const mc = Number(mcForRepair || 0);
     const totalAmt =
-      assignedRepairDetails
-        .filter((repair) => repair.repair_id === selectedRepair.repair_id)
-        .reduce((total, repair) => total + Number(repair.amount || 0), 0) +
-      Number(mcForRepair || 0);
+      assignedForSelected.reduce((t, r) => t + Number(r.amount || 0), 0) + mc;
+    const worker = getWorker(receiveWorkerId);
 
-    const payload = {
-      repair_id: selectedRepair.repair_id,
-      gross_wt_after_repair: grossWtAfterRepair,
-      mc_for_repair: Number(mcForRepair || 0),
-      total_amt: totalAmt,
-      worker_id: Number(receiveWorkerId), // NEW: account_id of the worker
-      worker_mobile: getWorker(receiveWorkerId)?.mobile || null, // NEW
-    };
-
-    axios
-      .put(`${baseURL}/repairs/${selectedRepair.repair_id}`, payload)
-      .then(() => {
-        alert("Received from Workshop successfully!");
-        setShowReceiveModal(false);
-        fetchRepairs();
-        fetchAssignedRepairDetails();
-      })
-      .catch((error) => {
-        console.error("Error updating repair:", error);
+    setIsReceiving(true);
+    try {
+      await axios.put(`${baseURL}/repairs/${selectedRepair.repair_id}`, {
+        repair_id: selectedRepair.repair_id,
+        gross_wt_after_repair: grossWtAfterRepair,
+        mc_for_repair: mc,
+        total_amt: totalAmt,
+        worker_id: Number(receiveWorkerId),
+        worker_mobile: worker?.mobile || null,
       });
+
+      alert("Received from Workshop successfully!");
+      setShowReceiveModal(false);
+      setMcForRepair("");
+      fetchRepairs();
+      fetchAssignedRepairDetails();
+    } catch (error) {
+      console.error("Error updating repair:", error);
+      alert("Failed to receive from workshop. Please try again.");
+    } finally {
+      setIsReceiving(false);
+    }
   };
 
+  /* ------------------------------ other actions ------------------------------ */
   const handleRepairEdit = (id) => {
-    if (!canEdit) return; // Block if no edit permission
+    if (!canEdit) return;
     navigate(`/repairs/${id}`);
   };
 
   const handleDeleteRepair = async (repairId) => {
-    if (!canDelete) return; // Block if no delete permission
-    const isConfirmed = window.confirm(
-      "Are you sure you want to delete this repair?"
-    );
-    if (!isConfirmed) return;
+    if (!canDelete) return;
+    if (!window.confirm("Are you sure you want to delete this repair?")) return;
 
     try {
       const response = await axios.delete(`${baseURL}/delete/repairs/${repairId}`);
       if (response.status === 200) {
         alert(response.data.message);
-        setRepairs((prevRepairs) =>
-          prevRepairs.filter((repair) => repair.repair_id !== repairId)
-        );
+        setRepairs((prev) => prev.filter((r) => r.repair_id !== repairId));
       }
     } catch (error) {
       console.error("Error deleting repair:", error.message);
@@ -399,7 +364,6 @@ const RepairsTable = () => {
   const handleSavePDFToServer = async (pdfBlob, invoiceNumber) => {
     const formData = new FormData();
     formData.append("invoice", pdfBlob, `${invoiceNumber}.pdf`);
-
     try {
       const response = await fetch(`${baseURL}/upload-invoice`, {
         method: "POST",
@@ -411,8 +375,9 @@ const RepairsTable = () => {
     }
   };
 
+  // Generate BOTH invoices: Customer copy + Worker copy
   const handleConvert = async (repair) => {
-    if (!canCreate) return; // Block if no create permission
+    if (!canCreate) return;
 
     try {
       const result = await Swal.fire({
@@ -425,32 +390,57 @@ const RepairsTable = () => {
         confirmButtonText: "Yes, convert it!",
         cancelButtonText: "No, cancel",
       });
+      if (!result.isConfirmed) return;
 
-      if (result.isConfirmed) {
-        const response = await axios.post(`${baseURL}/convert-repair`, repair);
+      const response = await axios.post(`${baseURL}/convert-repair`, repair);
+      if (!response.data.success) return;
 
-        if (response.data.success) {
-          Swal.fire("Converted!", "Repair has been converted to invoice.", "success");
-          const invoiceResponse = await axios.get(
-            `${baseURL}/get-repair-invoice/${repair.repair_no}`
+      Swal.fire("Converted!", "Repair has been converted to invoice.", "success");
+
+      const invoiceResponse = await axios.get(
+        `${baseURL}/get-repair-invoice/${repair.repair_no}`
+      );
+
+      if (invoiceResponse.data.success) {
+        const invoice = invoiceResponse.data.invoice;
+        const invoiceNumber = invoice.invoice_number;
+
+        // 1) Customer invoice
+        const customerBlob = await pdf(
+          <InvoicePDFLayout repairDetails={invoice} />
+        ).toBlob();
+        await handleSavePDFToServer(customerBlob, invoiceNumber);
+        downloadBlob(customerBlob, `${invoiceNumber}_Customer.pdf`);
+
+        // 2) Worker invoice
+        try {
+          const assignedRes = await axios.get(
+            `${baseURL}/assigned-repairdetails/${repair.repair_id}`
           );
-          if (invoiceResponse.data.success) {
-            const invoice = invoiceResponse.data.invoice;
-            const invoiceNumber = invoice.invoice_number;
+          const items = Array.isArray(assignedRes.data) ? assignedRes.data : [];
+          const worker = getWorker(repair.worker_id) || {};
 
-            setRepairInvoiceDetails(invoice);
-            const pdfDoc = <InvoicePDFLayout repairDetails={invoice} />;
-            const pdfBlob = await pdf(pdfDoc).toBlob();
-            await handleSavePDFToServer(pdfBlob, invoiceNumber);
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(pdfBlob);
-            link.download = `${invoiceNumber}.pdf`;
-            link.click();
-            URL.revokeObjectURL(link.href);
-          }
-          fetchRepairs();
+          const workerBlob = await pdf(
+            <RepairWorkerInvoice
+              invoice={invoice}
+              repair={repair}
+              worker={worker}
+              items={items}
+            />
+          ).toBlob();
+          await handleSavePDFToServer(workerBlob, `${invoiceNumber}_Worker`);
+          await wait(500); // browsers block two downloads fired in the same tick
+          downloadBlob(workerBlob, `${invoiceNumber}_Worker.pdf`);
+        } catch (workerErr) {
+          console.error("Worker invoice error:", workerErr);
+          Swal.fire(
+            "Warning",
+            "Customer invoice downloaded, but the worker invoice could not be generated.",
+            "warning"
+          );
         }
       }
+      fetchRepairs();
     } catch (error) {
       console.error("Error generating invoice:", error);
       Swal.fire({
@@ -488,31 +478,20 @@ const RepairsTable = () => {
   const refreshData = async () => {
     try {
       const response = await axios.get(`${baseURL}/assigned-repairdetails`);
-      if (response.status === 200) {
-        setAssignedRepairDetails(response.data);
-      }
+      if (response.status === 200) setAssignedRepairDetails(response.data);
     } catch (error) {
       console.error("Error fetching repair details:", error);
     }
   };
 
-  useEffect(() => {
-    refreshData();
-  }, []);
-
+  /* -------------------------------- columns -------------------------------- */
   const columns = useMemo(() => {
     const baseColumns = [
-      {
-        Header: "SNo.",
-        Cell: ({ row }) => row.index + 1,
-      },
+      { Header: "SNo.", Cell: ({ row }) => row.index + 1 },
       {
         Header: "Date",
         accessor: "date",
-        Cell: ({ value }) => {
-          const date = new Date(value);
-          return date.toLocaleDateString("en-GB");
-        },
+        Cell: ({ value }) => new Date(value).toLocaleDateString("en-GB"),
       },
       { Header: "Repair No", accessor: "repair_no" },
       { Header: "Customer", accessor: "account_name" },
@@ -526,8 +505,6 @@ const RepairsTable = () => {
         accessor: (row) => (row.total_amt ? row.total_amt : "0.00"),
       },
       { Header: "Status", accessor: "status" },
-      // NEW: worker name + mobile (looked up from the workers list by worker_id,
-      // falls back to worker_name / worker_mobile if the API sends them)
       {
         Header: "Worker",
         id: "worker_name",
@@ -546,12 +523,11 @@ const RepairsTable = () => {
         Cell: ({ value }) => {
           if (!value) return "No Image";
           const handleImageClick = () => {
-            const newWindow = window.open();
-            newWindow.document.write(
+            const w = window.open();
+            w.document.write(
               `<img src="${value}" alt="Repair Image" style="width: 100%; height: auto;" />`
             );
           };
-
           return (
             <img
               src={value}
@@ -571,7 +547,6 @@ const RepairsTable = () => {
       },
     ];
 
-    // Add Update Status dropdown only if canEdit
     if (canEdit) {
       baseColumns.push({
         Header: "Update Status",
@@ -582,9 +557,10 @@ const RepairsTable = () => {
             <div className="d-flex align-items-center">
               <select
                 className="form-select custom-select"
-                onChange={(e) =>
-                  handleActionChange(row.original.repair_id, e.target.value)
-                }
+                onChange={(e) => {
+                  handleActionChange(row.original.repair_id, e.target.value);
+                  e.target.value = ""; // reset so it never shows a stale choice
+                }}
                 defaultValue=""
                 disabled={status === "Delivered to Customer"}
               >
@@ -615,7 +591,6 @@ const RepairsTable = () => {
       });
     }
 
-    // Add Actions column only if any action is allowed
     if (canView || canEdit || canDelete) {
       baseColumns.push({
         Header: "ACTION",
@@ -647,7 +622,6 @@ const RepairsTable = () => {
       });
     }
 
-    // Add Invoice generation column only if canCreate
     if (canCreate) {
       baseColumns.push({
         Header: "Invoice",
@@ -677,56 +651,54 @@ const RepairsTable = () => {
     }
 
     return baseColumns;
+    // repairs/workers/assignedRepairDetails are included so handlers never use stale data
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repairs, workers, canView, canEdit, canDelete, canCreate]);
+  }, [repairs, workers, assignedRepairDetails, canView, canEdit, canDelete, canCreate]);
 
-  const RepairDetailsModal = ({ show, details, onClose }) => {
-    return (
-      <>
-        {show && <div className="modal-backdrop fade show"></div>}
-        <Modal show={show} onHide={onClose} size="xl" centered>
-          <Modal.Header closeButton>
-            <Modal.Title>Repair Details</Modal.Title>
-          </Modal.Header>
-          <Modal.Body>
-            <Table bordered>
-              <thead>
-                <tr>
-                  <th>Item Name</th>
-                  <th>Purity</th>
-                  <th>Quantity</th>
-                  <th>Weight</th>
-                  <th>Rate Type</th>
-                  <th>Rate</th>
-                  <th>Amount</th>
+  const RepairDetailsModal = ({ show, details, onClose }) => (
+    <>
+      {show && <div className="modal-backdrop fade show"></div>}
+      <Modal show={show} onHide={onClose} size="xl" centered>
+        <Modal.Header closeButton>
+          <Modal.Title>Repair Details</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <Table bordered>
+            <thead>
+              <tr>
+                <th>Item Name</th>
+                <th>Purity</th>
+                <th>Quantity</th>
+                <th>Weight</th>
+                <th>Rate Type</th>
+                <th>Rate</th>
+                <th>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {details.map((repair, index) => (
+                <tr key={index}>
+                  <td>{repair.item_name}</td>
+                  <td>{repair.purity}</td>
+                  <td>{repair.qty}</td>
+                  <td>{repair.weight}</td>
+                  <td>{repair.rate_type}</td>
+                  <td>{repair.rate}</td>
+                  <td>{repair.amount}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {details.map((repair, index) => (
-                  <tr key={index}>
-                    <td>{repair.item_name}</td>
-                    <td>{repair.purity}</td>
-                    <td>{repair.qty}</td>
-                    <td>{repair.weight}</td>
-                    <td>{repair.rate_type}</td>
-                    <td>{repair.rate}</td>
-                    <td>{repair.amount}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </Modal.Body>
-          <Modal.Footer>
-            <Button variant="secondary" onClick={onClose}>
-              Close
-            </Button>
-          </Modal.Footer>
-        </Modal>
-      </>
-    );
-  };
+              ))}
+            </tbody>
+          </Table>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={onClose}>
+            Close
+          </Button>
+        </Modal.Footer>
+      </Modal>
+    </>
+  );
 
-  // Permission gates
   if (permissionLoading) {
     return <div style={{ padding: 20 }}>Loading permissions…</div>;
   }
@@ -742,18 +714,61 @@ const RepairsTable = () => {
     );
   }
 
+  const workerSelects = (idPrefix, value, setValue, colProps) => (
+    <>
+      <Col {...colProps}>
+        <Form.Group controlId={`worker_${idPrefix}`} className="mb-3">
+          <Form.Label><strong>Worker</strong></Form.Label>
+          <Form.Select value={value} onChange={(e) => setValue(e.target.value)}>
+            <option value="">Select Worker</option>
+            {workers.map((w) => (
+              <option key={w.account_id} value={w.account_id}>
+                {w.account_name}
+              </option>
+            ))}
+          </Form.Select>
+        </Form.Group>
+      </Col>
+      <Col {...colProps}>
+        <Form.Group controlId={`worker_mobile_${idPrefix}`} className="mb-3">
+          <Form.Label><strong>Worker Mobile</strong></Form.Label>
+          <Form.Select value={value} onChange={(e) => setValue(e.target.value)}>
+            <option value="">Select Mobile</option>
+            {workers
+              .filter((w) => w.mobile)
+              .map((w) => (
+                <option key={w.account_id} value={w.account_id}>
+                  {w.mobile}
+                </option>
+              ))}
+          </Form.Select>
+        </Form.Group>
+      </Col>
+    </>
+  );
+
+  const roField = (id, label, value, md) => (
+    <Col md={md}>
+      <Form.Group controlId={id}>
+        <Form.Label><strong>{label}</strong></Form.Label>
+        <Form.Control type="text" value={value ?? ""} readOnly />
+      </Form.Group>
+    </Col>
+  );
+
+  const btnStyle = { backgroundColor: "#a36e29", borderColor: "#a36e29" };
+
   return (
     <div className="main-container">
       <div className="repairs-table-container">
         <Row className="mb-4">
           <Col className="d-flex justify-content-between align-items-center">
             <h3>Repairs</h3>
-
             {canCreate && (
               <Button
                 className="create_but"
                 onClick={() => navigate("/repairs")}
-                style={{ backgroundColor: "#a36e29", borderColor: "#a36e29" }}
+                style={btnStyle}
               >
                 + Create
               </Button>
@@ -776,108 +791,43 @@ const RepairsTable = () => {
             {selectedRepair && (
               <div className="mb-3">
                 <Row>
-                  <Col md="4">
-                    <strong>Item:</strong> {selectedRepair.item}
-                  </Col>
-                  <Col md="4">
-                    <strong>Gross Weight:</strong> {selectedRepair.gross_weight}
-                  </Col>
-                  <Col md="2">
-                    <strong>Pcs:</strong> {selectedRepair.pcs}
-                  </Col>
+                  <Col md="4"><strong>Item:</strong> {selectedRepair.item}</Col>
+                  <Col md="4"><strong>Gross Weight:</strong> {selectedRepair.gross_weight}</Col>
+                  <Col md="2"><strong>Pcs:</strong> {selectedRepair.pcs}</Col>
                 </Row>
               </div>
             )}
             <Form>
               <Row>
-                {/* NEW: Worker dropdown (account_name shown, account_id stored) */}
-                <Col md={3}>
-                  <Form.Group controlId="worker_assign">
-                    <Form.Label><b>Worker</b></Form.Label>
-                    <Form.Select
-                      value={assignWorkerId}
-                      onChange={(e) => setAssignWorkerId(e.target.value)}
-                    >
-                      <option value="">Select Worker</option>
-                      {workers.map((w) => (
-                        <option key={w.account_id} value={w.account_id}>
-                          {w.account_name}
-                        </option>
-                      ))}
-                    </Form.Select>
-                  </Form.Group>
-                </Col>
-                {/* NEW: Mobile dropdown, synced with the Worker dropdown (same account_id) */}
-                <Col md={3}>
-                  <Form.Group controlId="worker_mobile_assign">
-                    <Form.Label><b>Worker Mobile</b></Form.Label>
-                    <Form.Select
-                      value={assignWorkerId}
-                      onChange={(e) => setAssignWorkerId(e.target.value)}
-                    >
-                      <option value="">Select Mobile</option>
-                      {workers
-                        .filter((w) => w.mobile)
-                        .map((w) => (
-                          <option key={w.account_id} value={w.account_id}>
-                            {w.mobile}
-                          </option>
-                        ))}
-                    </Form.Select>
-                  </Form.Group>
-                </Col>
+                {workerSelects("assign", assignWorkerId, setAssignWorkerId, { md: 3 })}
                 <Col md={3}>
                   <Form.Group controlId="item_name">
                     <Form.Label><b>Item Name</b></Form.Label>
-                    <Form.Control
-                      type="text"
-                      name="item_name"
-                      value={assignedData.item_name}
-                      onChange={handleInputChange}
-                    />
+                    <Form.Control type="text" name="item_name" value={assignedData.item_name} onChange={handleInputChange} />
                   </Form.Group>
                 </Col>
                 <Col md={3}>
                   <Form.Group controlId="purity">
                     <Form.Label><b>Purity</b></Form.Label>
-                    <Form.Control
-                      type="text"
-                      name="purity"
-                      value={assignedData.purity}
-                      onChange={handleInputChange}
-                    />
+                    <Form.Control type="text" name="purity" value={assignedData.purity} onChange={handleInputChange} />
                   </Form.Group>
                 </Col>
                 <Col md={3}>
                   <Form.Group controlId="qty">
                     <Form.Label><b>Quantity</b></Form.Label>
-                    <Form.Control
-                      type="number"
-                      name="qty"
-                      value={assignedData.qty}
-                      onChange={handleInputChange}
-                    />
+                    <Form.Control type="number" name="qty" value={assignedData.qty} onChange={handleInputChange} />
                   </Form.Group>
                 </Col>
                 <Col md={3}>
                   <Form.Group controlId="weight">
                     <Form.Label><b>Weight</b></Form.Label>
-                    <Form.Control
-                      type="number"
-                      name="weight"
-                      value={assignedData.weight}
-                      onChange={handleInputChange}
-                    />
+                    <Form.Control type="number" name="weight" value={assignedData.weight} onChange={handleInputChange} />
                   </Form.Group>
                 </Col>
                 <Col md={3}>
                   <Form.Group controlId="rate_type">
                     <Form.Label><b>Rate Type</b></Form.Label>
-                    <Form.Select
-                      name="rate_type"
-                      value={assignedData.rate_type || ""}
-                      onChange={handleInputChange}
-                    >
+                    <Form.Select name="rate_type" value={assignedData.rate_type || ""} onChange={handleInputChange}>
                       <option value="" disabled>Select</option>
                       <option value="Rate per Qty">Rate per Qty</option>
                       <option value="Rate for Weight">Rate for Weight</option>
@@ -887,30 +837,19 @@ const RepairsTable = () => {
                 <Col md={3}>
                   <Form.Group controlId="rate">
                     <Form.Label><b>Rate</b></Form.Label>
-                    <Form.Control
-                      type="number"
-                      name="rate"
-                      value={assignedData.rate}
-                      onChange={handleInputChange}
-                    />
+                    <Form.Control type="number" name="rate" value={assignedData.rate} onChange={handleInputChange} />
                   </Form.Group>
                 </Col>
                 <Col md={3}>
                   <Form.Group controlId="amount">
                     <Form.Label><b>Amount</b></Form.Label>
-                    <Form.Control
-                      type="number"
-                      name="amount"
-                      value={assignedData.amount}
-                      onChange={handleInputChange}
-                      readOnly
-                    />
+                    <Form.Control type="number" name="amount" value={assignedData.amount} onChange={handleInputChange} readOnly />
                   </Form.Group>
                 </Col>
               </Row>
             </Form>
             <Button
-              style={{ backgroundColor: "#a36e29", borderColor: "#a36e29" }}
+              style={btnStyle}
               onClick={isEditing ? handleUpdate : handleAddToTable}
               className="mt-3"
             >
@@ -932,31 +871,23 @@ const RepairsTable = () => {
               <tbody>
                 {Array.isArray(tempTableData) &&
                   tempTableData
-                    .filter((data) => data)
-                    .map((data, index) => (
+                    .filter((d) => d)
+                    .map((d, index) => (
                       <tr key={index}>
-                        <td>{data?.item_name || "N/A"}</td>
-                        <td>{data?.purity || "N/A"}</td>
-                        <td>{data?.qty || 0}</td>
-                        <td>{data?.weight || 0}</td>
-                        <td>{data?.rate_type || "N/A"}</td>
-                        <td>{data?.rate || 0}</td>
-                        <td>{data?.amount || 0}</td>
+                        <td>{d?.item_name || "N/A"}</td>
+                        <td>{d?.purity || "N/A"}</td>
+                        <td>{d?.qty || 0}</td>
+                        <td>{d?.weight || 0}</td>
+                        <td>{d?.rate_type || "N/A"}</td>
+                        <td>{d?.rate || 0}</td>
+                        <td>{d?.amount || 0}</td>
                         <td>
                           <div className="d-flex align-items-center">
                             {canEdit && (
-                              <FaEdit
-                                style={{ cursor: "pointer", marginLeft: 10, color: "blue" }}
-                                title="Edit"
-                                onClick={() => handleEdit(index)}
-                              />
+                              <FaEdit style={{ cursor: "pointer", marginLeft: 10, color: "blue" }} title="Edit" onClick={() => handleEdit(index)} />
                             )}
                             {canDelete && (
-                              <FaTrash
-                                style={{ cursor: "pointer", marginLeft: 10, color: "red" }}
-                                title="Delete"
-                                onClick={() => handleDeleteTempData(index)}
-                              />
+                              <FaTrash style={{ cursor: "pointer", marginLeft: 10, color: "red" }} title="Delete" onClick={() => handleDeleteTempData(index)} />
                             )}
                           </div>
                         </td>
@@ -966,26 +897,15 @@ const RepairsTable = () => {
             </Table>
           </Modal.Body>
           <Modal.Footer>
-            <Button variant="secondary" onClick={() => setShowModal(false)}>
-              Close
-            </Button>
+            <Button variant="secondary" onClick={() => setShowModal(false)}>Close</Button>
             {canCreate && (
-              <Button
-                style={{ backgroundColor: "#a36e29", borderColor: "#a36e29" }}
-                onClick={handleSubmit}
-              >
-                Submit
-              </Button>
+              <Button style={btnStyle} onClick={handleSubmit}>Submit</Button>
             )}
           </Modal.Footer>
         </Modal>
 
         {/* Receive from Workshop Modal */}
-        <Modal
-          show={showReceiveModal}
-          onHide={() => setShowReceiveModal(false)}
-          size="xl"
-        >
+        <Modal show={showReceiveModal} onHide={() => setShowReceiveModal(false)} size="xl">
           <Modal.Header closeButton>
             <Modal.Title>Receive from Workshop</Modal.Title>
           </Modal.Header>
@@ -994,65 +914,20 @@ const RepairsTable = () => {
               <div className="mb-3">
                 <h5 style={{ fontWeight: "bold" }}>Repair Item Details</h5>
                 <Row className="mb-2">
-                  <Col md="2">
-                    <Form.Group controlId="category">
-                      <Form.Label><strong>Category</strong></Form.Label>
-                      <Form.Control type="text" value={selectedRepair.category} readOnly />
-                    </Form.Group>
-                  </Col>
-                  <Col md="2">
-                    <Form.Group controlId="sub_category">
-                      <Form.Label><strong>Sub Category</strong></Form.Label>
-                      <Form.Control type="text" value={selectedRepair.sub_category} readOnly />
-                    </Form.Group>
-                  </Col>
-                  <Col md="2">
-                    <Form.Group controlId="item">
-                      <Form.Label><strong>Item</strong></Form.Label>
-                      <Form.Control type="text" value={selectedRepair.item} readOnly />
-                    </Form.Group>
-                  </Col>
-                  <Col md="2">
-                    <Form.Group controlId="metal_type">
-                      <Form.Label><strong>Metal Type</strong></Form.Label>
-                      <Form.Control type="text" value={selectedRepair.metal_type} readOnly />
-                    </Form.Group>
-                  </Col>
-                  <Col md="2">
-                    <Form.Group controlId="purity">
-                      <Form.Label><strong>Purity</strong></Form.Label>
-                      <Form.Control type="text" value={selectedRepair.purity} readOnly />
-                    </Form.Group>
-                  </Col>
-                  <Col md="2">
-                    <Form.Group controlId="gross_weight">
-                      <Form.Label><strong>Gross Wt</strong></Form.Label>
-                      <Form.Control type="text" value={selectedRepair.gross_weight} readOnly />
-                    </Form.Group>
-                  </Col>
+                  {roField("category", "Category", selectedRepair.category, 2)}
+                  {roField("sub_category", "Sub Category", selectedRepair.sub_category, 2)}
+                  {roField("item", "Item", selectedRepair.item, 2)}
+                  {roField("metal_type", "Metal Type", selectedRepair.metal_type, 2)}
+                  {roField("purity_ro", "Purity", selectedRepair.purity, 2)}
+                  {roField("gross_weight", "Gross Wt", selectedRepair.gross_weight, 2)}
                 </Row>
                 <Row className="mb-2">
-                  <Col md="1">
-                    <Form.Group controlId="pcs">
-                      <Form.Label><strong>Pcs</strong></Form.Label>
-                      <Form.Control type="text" value={selectedRepair.pcs} readOnly />
-                    </Form.Group>
-                  </Col>
-                  <Col md="2">
-                    <Form.Group controlId="estimated_dust">
-                      <Form.Label><strong>Estimated Dust</strong></Form.Label>
-                      <Form.Control type="text" value={selectedRepair.estimated_dust} readOnly />
-                    </Form.Group>
-                  </Col>
-                  <Col md="2">
-                    <Form.Group controlId="estimated_amt">
-                      <Form.Label><strong>Estimated Amt</strong></Form.Label>
-                      <Form.Control type="text" value={selectedRepair.estimated_amt} readOnly />
-                    </Form.Group>
-                  </Col>
+                  {roField("pcs", "Pcs", selectedRepair.pcs, 1)}
+                  {roField("estimated_dust", "Estimated Dust", selectedRepair.estimated_dust, 2)}
+                  {roField("estimated_amt", "Estimated Amt", selectedRepair.estimated_amt, 2)}
                 </Row>
 
-                {assignedRepairDetails.filter((r) => r.repair_id === selectedRepair.repair_id).length > 0 ? (
+                {assignedForSelected.length > 0 ? (
                   <>
                     <h5 style={{ fontWeight: "bold" }}>Assigned Details</h5>
                     <Table size="sm">
@@ -1069,35 +944,25 @@ const RepairsTable = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {assignedRepairDetails
-                          .filter((r) => r.repair_id === selectedRepair.repair_id)
-                          .map((repair, index) => (
-                            <tr key={index}>
-                              <td>{repair.item_name}</td>
-                              <td>{repair.purity}</td>
-                              <td>{repair.qty}</td>
-                              <td>{repair.weight}</td>
-                              <td>{repair.rate_type}</td>
-                              <td>{repair.rate}</td>
-                              <td>{repair.amount}</td>
-                              <td>
-                                {canEdit && (
-                                  <FaEdit
-                                    style={{ cursor: "pointer", marginLeft: 10, color: "blue" }}
-                                    title="Edit"
-                                    onClick={() => handleEditing(repair)}
-                                  />
-                                )}
-                                {canDelete && (
-                                  <FaTrash
-                                    style={{ cursor: "pointer", color: "red" }}
-                                    title="Delete"
-                                    onClick={() => handleDelete(repair.id)}
-                                  />
-                                )}
-                              </td>
-                            </tr>
-                          ))}
+                        {assignedForSelected.map((repair, index) => (
+                          <tr key={index}>
+                            <td>{repair.item_name}</td>
+                            <td>{repair.purity}</td>
+                            <td>{repair.qty}</td>
+                            <td>{repair.weight}</td>
+                            <td>{repair.rate_type}</td>
+                            <td>{repair.rate}</td>
+                            <td>{repair.amount}</td>
+                            <td>
+                              {canEdit && (
+                                <FaEdit style={{ cursor: "pointer", marginLeft: 10, color: "blue" }} title="Edit" onClick={() => handleEditing(repair)} />
+                              )}
+                              {canDelete && (
+                                <FaTrash style={{ cursor: "pointer", color: "red" }} title="Delete" onClick={() => handleDelete(repair.id)} />
+                              )}
+                            </td>
+                          </tr>
+                        ))}
                       </tbody>
                     </Table>
                   </>
@@ -1124,103 +989,41 @@ const RepairsTable = () => {
             )}
             <Form>
               <Row>
-                {/* NEW: Worker + Mobile dropdowns, synced (same account_id) */}
-                <Col md={6}>
-                  <Form.Group controlId="worker_receive" className="mb-3">
-                    <Form.Label><strong>Worker</strong></Form.Label>
-                    <Form.Select
-                      value={receiveWorkerId}
-                      onChange={(e) => setReceiveWorkerId(e.target.value)}
-                    >
-                      <option value="">Select Worker</option>
-                      {workers.map((w) => (
-                        <option key={w.account_id} value={w.account_id}>
-                          {w.account_name}
-                        </option>
-                      ))}
-                    </Form.Select>
-                  </Form.Group>
-                </Col>
-                <Col md={6}>
-                  <Form.Group controlId="worker_mobile_receive" className="mb-3">
-                    <Form.Label><strong>Worker Mobile</strong></Form.Label>
-                    <Form.Select
-                      value={receiveWorkerId}
-                      onChange={(e) => setReceiveWorkerId(e.target.value)}
-                    >
-                      <option value="">Select Mobile</option>
-                      {workers
-                        .filter((w) => w.mobile)
-                        .map((w) => (
-                          <option key={w.account_id} value={w.account_id}>
-                            {w.mobile}
-                          </option>
-                        ))}
-                    </Form.Select>
-                  </Form.Group>
-                </Col>
+                {workerSelects("receive", receiveWorkerId, setReceiveWorkerId, { md: 6 })}
               </Row>
               <Row>
                 <Col md={4}>
                   <Form.Group controlId="gross_wt_after_repair">
                     <Form.Label><strong>Gross Weight after Repair</strong></Form.Label>
-                    <Form.Control
-                      type="text"
-                      name="gross_wt_after_repair"
-                      value={
-                        selectedRepair
-                          ? Number(selectedRepair.gross_weight || 0) -
-                            Number(selectedRepair.estimated_dust || 0) +
-                            assignedRepairDetails
-                              .filter((repair) => repair.repair_id === selectedRepair.repair_id)
-                              .reduce((total, repair) => total + Number(repair.weight || 0), 0)
-                          : ""
-                      }
-                      readOnly
-                    />
+                    <Form.Control type="text" value={selectedRepair ? grossWtAfterRepair : ""} readOnly />
                   </Form.Group>
                 </Col>
                 <Col md={4}>
                   <Form.Group controlId="mc_for_repair">
                     <Form.Label><strong>MC for Repair</strong></Form.Label>
-                    <Form.Control
-                      type="text"
-                      name="mc_for_repair"
-                      value={mcForRepair}
-                      onChange={handleReceiveInputChange}
-                    />
+                    <Form.Control type="text" name="mc_for_repair" value={mcForRepair} onChange={handleReceiveInputChange} />
                   </Form.Group>
                 </Col>
                 <Col md={4}>
                   <Form.Group controlId="total_amt">
                     <Form.Label><strong>Total Amount</strong></Form.Label>
-                    <Form.Control
-                      type="text"
-                      name="total_amt"
-                      value={totalAmount}
-                      readOnly
-                    />
+                    <Form.Control type="text" name="total_amt" value={totalAmount} readOnly />
                   </Form.Group>
                 </Col>
               </Row>
             </Form>
           </Modal.Body>
           <Modal.Footer>
-            <Button variant="secondary" onClick={() => setShowReceiveModal(false)}>
-              Close
-            </Button>
+            <Button variant="secondary" onClick={() => setShowReceiveModal(false)}>Close</Button>
             {canEdit && (
-              <Button
-                style={{ backgroundColor: "#a36e29", borderColor: "#a36e29" }}
-                onClick={handleReceiveSubmit}
-              >
-                Submit
+              <Button style={btnStyle} onClick={handleReceiveSubmit} disabled={isReceiving}>
+                {isReceiving ? "Submitting..." : "Submit"}
               </Button>
             )}
           </Modal.Footer>
         </Modal>
 
-        {isModalOpen && repairDetails.length > 0 && (
+        {isModalOpen && repairDetails && repairDetails.length > 0 && (
           <RepairDetailsModal
             show={isModalOpen}
             onClose={() => setModalOpen(false)}
