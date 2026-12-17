@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useMemo } from "react";
+
+import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import DataTable from "../../../Pages/InputField/TableLayout";
 import { FaEye, FaTrash, FaEdit } from "react-icons/fa";
@@ -13,6 +14,7 @@ import usePermission from "../../../../Components/hooks/usePermissions";
 const OrdersTable = () => {
   const navigate = useNavigate();
   const location = useLocation();
+
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -20,7 +22,6 @@ const OrdersTable = () => {
   const [accounts, setAccounts] = useState([]);
   const [repairDetails, setRepairDetails] = useState({});
 
-  // Role-based permissions for Orders module
   const {
     canView,
     canCreate,
@@ -38,8 +39,67 @@ const OrdersTable = () => {
     }
   }, [mobile]);
 
+  // Fetch orders from database
+  const fetchRepairs = useCallback(async () => {
+    try {
+      const response = await axios.get(
+        `${baseURL}/get-unique-order-details`
+      );
+
+      const responseData = Array.isArray(response.data)
+        ? response.data
+        : [];
+
+      const filteredData = responseData.filter(
+        (item) =>
+          item.transaction_status === "Orders" ||
+          item.transaction_status === "ConvertedInvoice"
+      );
+
+      setData(filteredData);
+    } catch (error) {
+      console.error(
+        "Error fetching order details:",
+        error.response?.data || error.message
+      );
+
+      Swal.fire(
+        "Error",
+        "Unable to fetch orders. Please refresh the page.",
+        "error"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchRepairs();
+  }, [fetchRepairs]);
+
+  // Fetch employee compensation accounts
+  useEffect(() => {
+    const fetchEmployeeCompensationAccounts = async () => {
+      try {
+        const response = await axios.get(
+          `${baseURL}/get-employee-compensation-accounts`
+        );
+
+        if (Array.isArray(response.data)) {
+          setAccounts(response.data);
+        }
+      } catch (error) {
+        console.error("Error fetching accounts:", error);
+      }
+    };
+
+    fetchEmployeeCompensationAccounts();
+  }, []);
+
+  // Add receipt
   const handleAddReceipt = (invoiceData) => {
-    if (!canCreate) return; // Block if no create permission
+    if (!canCreate) return;
+
     navigate("/orderreceipts", {
       state: {
         from: "/orderstable",
@@ -51,8 +111,29 @@ const OrdersTable = () => {
     });
   };
 
+  // Save generated invoice PDF on server
+  const handleSavePDFToServer = async (pdfBlob, invoiceNumber) => {
+    const formData = new FormData();
+    formData.append("invoice", pdfBlob, `${invoiceNumber}.pdf`);
+
+    try {
+      const response = await fetch(`${baseURL}/upload-invoice`, {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to upload invoice");
+      }
+    } catch (error) {
+      console.error("Error uploading invoice:", error);
+      throw error;
+    }
+  };
+
+  // Convert order into invoice
   const handleConvert = async (order) => {
-    if (!canCreate) return; // Block invoice generation if no create permission
+    if (!canCreate) return;
 
     const result = await Swal.fire({
       title: "Are you sure?",
@@ -65,76 +146,79 @@ const OrdersTable = () => {
       cancelButtonText: "No, cancel",
     });
 
-    if (result.isConfirmed) {
-      try {
-        const response = await axios.post(`${baseURL}/convert-order`, {
-          order_number: order.order_number,
-        });
+    if (!result.isConfirmed) {
+      Swal.fire(
+        "Cancelled",
+        "Order conversion has been cancelled.",
+        "info"
+      );
+      return;
+    }
 
-        if (response.data.success) {
-          Swal.fire(
-            "Converted!",
-            "Order has been converted to invoice.",
-            "success"
-          );
+    try {
+      const response = await axios.post(`${baseURL}/convert-order`, {
+        order_number: order.order_number,
+      });
 
-          const invoiceResponse = await axios.get(
-            `${baseURL}/invoice/${order.order_number}`
-          );
-          if (invoiceResponse.data.success) {
-            const invoiceData = invoiceResponse.data.data;
-            const invoiceNumber = invoiceData.invoice_number;
-
-            setRepairDetails(invoiceData);
-
-            const pdfDoc = <PDFLayout repairDetails={invoiceData} />;
-            const pdfBlob = await pdf(pdfDoc).toBlob();
-            await handleSavePDFToServer(pdfBlob, invoiceNumber);
-
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(pdfBlob);
-            link.download = `${invoiceNumber}.pdf`;
-            link.click();
-
-            URL.revokeObjectURL(link.href);
-          }
-        }
-        fetchRepairs();
-      } catch (error) {
-        console.error("Error converting order:", error);
+      if (response.data.success) {
         Swal.fire(
-          "Error",
-          "Unable to convert the order. Please try again.",
-          "error"
+          "Converted!",
+          "Order has been converted to invoice.",
+          "success"
         );
+
+        const invoiceResponse = await axios.get(
+          `${baseURL}/invoice/${encodeURIComponent(order.order_number)}`
+        );
+
+        if (invoiceResponse.data.success) {
+          const invoiceData = invoiceResponse.data.data;
+          const invoiceNumber = invoiceData.invoice_number;
+
+          setRepairDetails(invoiceData);
+
+          const pdfDoc = <PDFLayout repairDetails={invoiceData} />;
+          const pdfBlob = await pdf(pdfDoc).toBlob();
+
+          await handleSavePDFToServer(pdfBlob, invoiceNumber);
+
+          const link = document.createElement("a");
+          const objectUrl = URL.createObjectURL(pdfBlob);
+
+          link.href = objectUrl;
+          link.download = `${invoiceNumber}.pdf`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+
+          URL.revokeObjectURL(objectUrl);
+        }
       }
-    } else {
-      Swal.fire("Cancelled", "Order conversion has been cancelled.", "info");
-    }
-  };
 
-  const handleSavePDFToServer = async (pdfBlob, invoiceNumber) => {
-    const formData = new FormData();
-    formData.append("invoice", pdfBlob, `${invoiceNumber}.pdf`);
-
-    try {
-      const response = await fetch(`${baseURL}/upload-invoice`, {
-        method: "POST",
-        body: formData,
-      });
-      if (!response.ok) throw new Error("Failed to upload invoice");
+      await fetchRepairs();
     } catch (error) {
-      console.error("Error uploading invoice:", error);
+      console.error("Error converting order:", error);
+
+      Swal.fire(
+        "Error",
+        "Unable to convert the order. Please try again.",
+        "error"
+      );
     }
   };
 
+  // Update order status
   const handleStatusChange = async (orderNumber, newStatus) => {
-    if (!canEdit) return; // Block if no edit permission
+    if (!canEdit) return;
+
     try {
-      const response = await axios.put(`${baseURL}/update-order-status`, {
-        order_number: orderNumber,
-        order_status: newStatus,
-      });
+      const response = await axios.put(
+        `${baseURL}/update-order-status`,
+        {
+          order_number: orderNumber,
+          order_status: newStatus,
+        }
+      );
 
       if (response.status === 200) {
         setData((prevData) =>
@@ -144,61 +228,42 @@ const OrdersTable = () => {
               : item
           )
         );
-        Swal.fire("Success", "Order status updated successfully.", "success");
-      } else {
-        Swal.fire("Error", "Failed to update the order status.", "error");
-      }
-    } catch (error) {
-      console.error("Error updating order status:", error.response?.data || error.message);
-      Swal.fire("Error", "An error occurred while updating the order status.", "error");
-    }
-  };
 
-  const fetchRepairs = async () => {
-    try {
-      const response = await axios.get(`${baseURL}/get-unique-order-details`);
-      const filteredData = response.data.filter(
-        (item) =>
-          item.transaction_status === "Orders" ||
-          item.transaction_status === "ConvertedInvoice"
-      );
-      setData(filteredData);
-    } catch (error) {
-      console.error("Error fetching repair details:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchRepairs();
-  }, []);
-
-  useEffect(() => {
-    const fetchEmployeeCompensationAccounts = async () => {
-      try {
-        const response = await axios.get(
-          `${baseURL}/get-employee-compensation-accounts`
+        Swal.fire(
+          "Success",
+          "Order status updated successfully.",
+          "success"
         );
-        if (Array.isArray(response.data)) {
-          setAccounts(response.data);
-        }
-      } catch (error) {
-        console.error("Error fetching accounts:", error);
       }
-    };
-    fetchEmployeeCompensationAccounts();
-  }, []);
+    } catch (error) {
+      console.error(
+        "Error updating order status:",
+        error.response?.data || error.message
+      );
 
+      Swal.fire(
+        "Error",
+        "An error occurred while updating the order status.",
+        "error"
+      );
+    }
+  };
+
+  // View order details
   const handleViewDetails = async (order_number) => {
     try {
       const response = await axios.get(
-        `${baseURL}/get-order-details/${order_number}`
+        `${baseURL}/get-order-details/${encodeURIComponent(order_number)}`
       );
 
-      const filteredData = response.data.repeatedData.filter(
+      const repeatedData = Array.isArray(response.data.repeatedData)
+        ? response.data.repeatedData
+        : [];
+
+      const filteredData = repeatedData.filter(
         (item) => item.transaction_status === "Orders"
       );
+
       const isInvoiceConverted = filteredData.some(
         (item) => item.invoice === "Converted"
       );
@@ -208,23 +273,43 @@ const OrdersTable = () => {
         repeatedData: filteredData,
         isInvoiceConverted,
       });
+
       setShowModal(true);
     } catch (error) {
-      console.error("Error fetching repair details:", error);
+      console.error(
+        "Error fetching order details:",
+        error.response?.data || error.message
+      );
+
+      Swal.fire(
+        "Error",
+        "Unable to fetch order details.",
+        "error"
+      );
     }
   };
 
-  const handleWorkerAssignment = async (order_number, code, worker_name) => {
-    if (!canEdit) return; // Block if no edit permission
+  // Assign worker
+  const handleWorkerAssignment = async (
+    order_number,
+    code,
+    worker_name
+  ) => {
+    if (!canEdit) return;
 
     try {
       const selectedAccount = accounts.find(
         (account) => account.account_name === worker_name
       );
+
       const account_id = selectedAccount?.account_id;
 
       if (!account_id) {
-        alert("Account ID is not found for the selected worker.");
+        Swal.fire(
+          "Error",
+          "Account ID is not found for the selected worker.",
+          "error"
+        );
         return;
       }
 
@@ -236,30 +321,27 @@ const OrdersTable = () => {
       });
 
       if (response.data.success) {
-        setOrderDetails((prev) => ({
-          ...prev,
-          repeatedData: prev.repeatedData.map((product) => {
-            if (product.code === code) {
-              return {
-                ...product,
-                assigning: "assigned",
-                account_name: worker_name,
-                account_id,
-              };
-            }
-            return product;
-          }),
-        }));
-        alert("Worker assigned successfully!");
+        Swal.fire(
+          "Success",
+          "Worker assigned successfully!",
+          "success"
+        );
+
+        await fetchRepairs();
+        await handleViewDetails(order_number);
       }
-      fetchRepairs();
-      handleViewDetails(order_number);
     } catch (error) {
       console.error("Error assigning worker:", error);
-      alert("Failed to assign worker. Please try again.");
+
+      Swal.fire(
+        "Error",
+        "Failed to assign worker. Please try again.",
+        "error"
+      );
     }
   };
 
+  // Edit order
   const handleEdit = async (
     order_number,
     mobile,
@@ -269,7 +351,7 @@ const OrdersTable = () => {
     online_amt,
     advance_amt
   ) => {
-    if (!canEdit) return; // Block if no edit permission
+    if (!canEdit) return;
 
     const result = await Swal.fire({
       title: "Are you sure?",
@@ -282,104 +364,121 @@ const OrdersTable = () => {
       cancelButtonText: "No, cancel",
     });
 
-    if (result.isConfirmed) {
-      try {
-        const response = await axios.get(
-          `${baseURL}/get-order-details/${order_number}`
-        );
-        const details = response.data;
+    if (!result.isConfirmed) {
+      Swal.fire(
+        "Cancelled",
+        "Edit operation was cancelled.",
+        "info"
+      );
+      return;
+    }
 
-        const oldItemsResponse = await axios.get(
-          `${baseURL}/get/olditems/${order_number}`
-        );
-        const oldItemsDetails = oldItemsResponse.data;
+    try {
+      const response = await axios.get(
+        `${baseURL}/get-order-details/${encodeURIComponent(order_number)}`
+      );
 
-        if (!details || !details.repeatedData) {
-          Swal.fire(
-            "Error",
-            "No repair details found for the provided order number.",
-            "error"
-          );
-          return;
-        }
+      const details = response.data;
 
-        const existingDetails =
-          JSON.parse(localStorage.getItem("orderDetails")) || [];
-        const existingOldItems =
-          JSON.parse(localStorage.getItem("oldTableData")) || [];
-        const today = new Date().toISOString().split("T")[0];
+      const oldItemsResponse = await axios.get(
+        `${baseURL}/get/olditems/${encodeURIComponent(order_number)}`
+      );
 
-        const formattedDetails = details.repeatedData.map((item) => ({
-          ...item,
-          date: today,
-          order_number,
-        }));
+      const oldItemsDetails = Array.isArray(oldItemsResponse.data)
+        ? oldItemsResponse.data
+        : [];
 
-        const formattedOldItems = oldItemsDetails.map((item) => ({
-          ...item,
-          date: today,
-          order_number,
-        }));
-
-        const updatedDetails = [...existingDetails, ...formattedDetails];
-        const updatedOldItems = [...existingOldItems, ...formattedOldItems];
-
-        localStorage.setItem("orderDetails", JSON.stringify(updatedDetails));
-        localStorage.setItem("oldTableData", JSON.stringify(updatedOldItems));
-
-        navigate("/orders", {
-          state: {
-            order_number,
-            mobile,
-            cash_amount,
-            card_amt,
-            chq_amt,
-            online_amt,
-            orderDetails: details,
-            advance_amt,
-          },
-        });
-      } catch (error) {
-        console.error("Error fetching repair details:", error);
+      if (!details || !details.repeatedData) {
         Swal.fire(
           "Error",
-          "Unable to fetch repair details. Please try again.",
+          "No repair details found for the provided order number.",
           "error"
         );
+        return;
       }
-    } else {
-      Swal.fire("Cancelled", "Edit operation was cancelled.", "info");
+
+      // Existing localStorage edit-prefill logic preserved
+      const existingDetails =
+        JSON.parse(localStorage.getItem("orderDetails")) || [];
+
+      const existingOldItems =
+        JSON.parse(localStorage.getItem("oldTableData")) || [];
+
+      const today = new Date().toISOString().split("T")[0];
+
+      const formattedDetails = details.repeatedData.map((item) => ({
+        ...item,
+        date: today,
+        order_number,
+      }));
+
+      const formattedOldItems = oldItemsDetails.map((item) => ({
+        ...item,
+        date: today,
+        order_number,
+      }));
+
+      const updatedDetails = [
+        ...existingDetails,
+        ...formattedDetails,
+      ];
+
+      const updatedOldItems = [
+        ...existingOldItems,
+        ...formattedOldItems,
+      ];
+
+      localStorage.setItem(
+        "orderDetails",
+        JSON.stringify(updatedDetails)
+      );
+
+      localStorage.setItem(
+        "oldTableData",
+        JSON.stringify(updatedOldItems)
+      );
+
+      navigate("/orders", {
+        state: {
+          order_number,
+          mobile,
+          cash_amount,
+          card_amt,
+          chq_amt,
+          online_amt,
+          orderDetails: details,
+          advance_amt,
+        },
+      });
+    } catch (error) {
+      console.error(
+        "Error fetching repair details:",
+        error.response?.data || error.message
+      );
+
+      Swal.fire(
+        "Error",
+        "Unable to fetch repair details. Please try again.",
+        "error"
+      );
     }
   };
 
-  const handleDelete = async (orderNumber, skipConfirmation = false, skipMessage = false) => {
-    if (!canDelete) return; // Block if no delete permission
+  // Delete order from DATABASE
+  const handleDelete = async (
+    orderNumber,
+    skipConfirmation = false,
+    skipMessage = false
+  ) => {
+    if (!canDelete) return;
 
-    if (skipConfirmation) {
-      try {
-        const response = await axios.delete(
-          `${baseURL}/order-details/${orderNumber}`,
-          { params: { skipMessage: skipMessage ? "true" : "false" } }
-        );
+    if (!orderNumber) {
+      Swal.fire("Error", "Order number is missing.", "error");
+      return;
+    }
 
-        if (response.status === 200 || response.status === 204) {
-          if (!skipMessage) {
-            Swal.fire("Deleted!", response.data.message, "success");
-          }
-          setData((prevData) =>
-            prevData.filter((item) => item.order_number !== orderNumber)
-          );
-        }
-      } catch (error) {
-        console.error("Error deleting repair details:", error);
-        Swal.fire(
-          "Error!",
-          "Failed to delete repair details. Please try again.",
-          "error"
-        );
-      }
-    } else {
-      Swal.fire({
+    if (!skipConfirmation) {
+      const result = await Swal.fire({
         title: "Are you sure?",
         text: `Do you really want to delete order ${orderNumber}?`,
         icon: "warning",
@@ -387,28 +486,67 @@ const OrdersTable = () => {
         confirmButtonColor: "#d33",
         cancelButtonColor: "#3085d6",
         confirmButtonText: "Yes, delete it!",
-      }).then(async (result) => {
-        if (result.isConfirmed) {
-          try {
-            const response = await axios.delete(
-              `${baseURL}/order-details/${orderNumber}`
-            );
-            if (response.status === 200) {
-              Swal.fire("Deleted!", response.data.message, "success");
-              setData((prevData) =>
-                prevData.filter((item) => item.order_number !== orderNumber)
-              );
-            }
-          } catch (error) {
-            console.error("Error deleting repair details:", error);
-            Swal.fire(
-              "Error!",
-              "Failed to delete repair details. Please try again.",
-              "error"
-            );
-          }
-        }
+        cancelButtonText: "Cancel",
       });
+
+      if (!result.isConfirmed) return;
+    }
+
+    try {
+      const response = await axios.delete(
+        `${baseURL}/order-details/${encodeURIComponent(orderNumber)}`,
+        {
+          params: {
+            skipMessage: skipMessage ? "true" : "false",
+          },
+        }
+      );
+
+      // Backend may return 200 or 204
+      if (response.status !== 200 && response.status !== 204) {
+        throw new Error("Unexpected response while deleting order.");
+      }
+
+      // Remove from React table after successful database response
+      setData((prevData) =>
+        prevData.filter(
+          (item) => item.order_number !== orderNumber
+        )
+      );
+
+      // Close modal if the deleted order is currently open
+      if (
+        orderDetails?.uniqueData?.order_number === orderNumber
+      ) {
+        handleCloseModal();
+      }
+
+      // Refresh from database to ensure the displayed data is current
+      await fetchRepairs();
+
+      if (!skipMessage) {
+        Swal.fire(
+          "Deleted!",
+          response.data?.message ||
+            "Order deleted successfully from the database.",
+          "success"
+        );
+      }
+    } catch (error) {
+      console.error(
+        "Error deleting order:",
+        error.response?.data || error.message
+      );
+
+      Swal.fire(
+        "Error!",
+        error.response?.data?.message ||
+          "Failed to delete order from the database. Please try again.",
+        "error"
+      );
+
+      // Refresh in case the server completed deletion before an error occurred
+      await fetchRepairs();
     }
   };
 
@@ -417,14 +555,20 @@ const OrdersTable = () => {
     setOrderDetails(null);
   };
 
+  // Format date
   const formatDate = (dateString) => {
     if (!dateString) return "";
+
     const date = new Date(dateString);
+
+    if (Number.isNaN(date.getTime())) return dateString;
+
     return `${String(date.getDate()).padStart(2, "0")}-${String(
       date.getMonth() + 1
     ).padStart(2, "0")}-${date.getFullYear()}`;
   };
 
+  // Table columns
   const columns = useMemo(() => {
     const baseColumns = [
       {
@@ -436,10 +580,32 @@ const OrdersTable = () => {
         accessor: "date",
         Cell: ({ value }) => formatDate(value),
       },
-      { Header: "Mobile", accessor: "mobile" },
-      { Header: "Account", accessor: "account_name" },
-      { Header: "Order No.", accessor: "order_number" },
-      { Header: "Invoice No.", accessor: "invoice_number" },
+      {
+        Header: "Mobile",
+        accessor: "mobile",
+      },
+      {
+        Header: "Account",
+        accessor: "account_name",
+      },
+      {
+        Header: "Worker Name",
+        accessor: "worker_name",
+        Cell: ({ value }) => value || "-",
+      },
+      {
+        Header: "Worker Phone",
+        accessor: "worker_mobile",
+        Cell: ({ value }) => value || "-",
+      },
+      {
+        Header: "Order No.",
+        accessor: "order_number",
+      },
+      {
+        Header: "Invoice No.",
+        accessor: "invoice_number",
+      },
       {
         Header: "Total Amt",
         accessor: "net_amount",
@@ -476,6 +642,7 @@ const OrdersTable = () => {
         Cell: ({ row }) => {
           const paid_amt = Number(row.original.paid_amt) || 0;
           const receipts_amt = Number(row.original.receipts_amt) || 0;
+
           return (paid_amt + receipts_amt).toFixed(2);
         },
       },
@@ -484,29 +651,46 @@ const OrdersTable = () => {
         accessor: "bal_amt",
         Cell: ({ row }) => {
           const bal_amt = Number(row.original.bal_amt) || 0;
-          const bal_after_receipts = Number(row.original.bal_after_receipts) || 0;
-          const receipts_amt = Number(row.original.receipts_amt) || 0;
+          const bal_after_receipts =
+            Number(row.original.bal_after_receipts) || 0;
+
+          const receipts_amt =
+            Number(row.original.receipts_amt) || 0;
+
           let finalBalance;
+
           if (bal_amt === receipts_amt) {
             finalBalance = bal_after_receipts || 0;
           } else {
-            finalBalance = bal_after_receipts ? bal_after_receipts : bal_amt || 0;
+            finalBalance = bal_after_receipts
+              ? bal_after_receipts
+              : bal_amt || 0;
           }
+
           return finalBalance.toFixed(2);
         },
       },
     ];
 
-    // Add Receipts column only if canCreate
+    // Receipts column
     if (canCreate) {
       baseColumns.push({
         Header: "Receipts",
         accessor: "receipts",
         Cell: ({ row }) => {
-          const { net_bill_amount, paid_amt, receipts_amt, invoice } = row.original;
-          const totalPaid = Number(paid_amt) + Number(receipts_amt);
-          const netBill = Number(net_bill_amount);
-          const isDisabled = netBill === totalPaid || invoice;
+          const {
+            net_bill_amount,
+            paid_amt,
+            receipts_amt,
+            invoice,
+          } = row.original;
+
+          const totalPaid =
+            (Number(paid_amt) || 0) +
+            (Number(receipts_amt) || 0);
+
+          const netBill = Number(net_bill_amount) || 0;
+          const isDisabled = netBill === totalPaid || Boolean(invoice);
 
           return (
             <Button
@@ -526,27 +710,37 @@ const OrdersTable = () => {
       });
     }
 
-    // Add Actions column if any action is allowed
+    // Actions column
     if (canView || canEdit || canDelete) {
       baseColumns.push({
         Header: "Actions",
         accessor: "actions",
         Cell: ({ row }) => {
-          const isEditDisabled = row.original.invoice === "Converted";
+          const isEditDisabled =
+            row.original.invoice === "Converted";
 
           return (
             <div>
               {canView && (
                 <FaEye
-                  style={{ cursor: "pointer", marginLeft: 10, color: "green" }}
+                  style={{
+                    cursor: "pointer",
+                    marginLeft: 10,
+                    color: "green",
+                  }}
                   title="View"
-                  onClick={() => handleViewDetails(row.original.order_number)}
+                  onClick={() =>
+                    handleViewDetails(row.original.order_number)
+                  }
                 />
               )}
+
               {canEdit && (
                 <FaEdit
                   style={{
-                    cursor: isEditDisabled ? "not-allowed" : "pointer",
+                    cursor: isEditDisabled
+                      ? "not-allowed"
+                      : "pointer",
                     marginLeft: 10,
                     color: isEditDisabled ? "gray" : "blue",
                   }}
@@ -566,11 +760,18 @@ const OrdersTable = () => {
                   }}
                 />
               )}
+
               {canDelete && (
                 <FaTrash
-                  style={{ cursor: "pointer", marginLeft: 10, color: "red" }}
+                  style={{
+                    cursor: "pointer",
+                    marginLeft: 10,
+                    color: "red",
+                  }}
                   title="Delete"
-                  onClick={() => handleDelete(row.original.order_number)}
+                  onClick={() =>
+                    handleDelete(row.original.order_number)
+                  }
                 />
               )}
             </div>
@@ -579,13 +780,14 @@ const OrdersTable = () => {
       });
     }
 
-    // Add Invoice Generation column only if canCreate
+    // Invoice generation column
     if (canCreate) {
       baseColumns.push({
         Header: "Invoice",
         accessor: "convert",
         Cell: ({ row }) => {
-          const isDisabled = row.original.invoice;
+          const isDisabled = Boolean(row.original.invoice);
+
           return (
             <Button
               style={{
@@ -607,13 +809,18 @@ const OrdersTable = () => {
 
     return baseColumns;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canView, canCreate, canEdit, canDelete]);
+  }, [canView, canCreate, canEdit, canDelete, data, orderDetails]);
 
-  // Permission gates
+  // Permission loading
   if (permissionLoading) {
-    return <div style={{ padding: 20 }}>Loading permissions…</div>;
+    return (
+      <div style={{ padding: 20 }}>
+        Loading permissions…
+      </div>
+    );
   }
 
+  // View permission
   if (!canView) {
     return (
       <div className="main-container">
@@ -636,7 +843,10 @@ const OrdersTable = () => {
               <Button
                 className="create_but"
                 onClick={() => navigate("/orders")}
-                style={{ backgroundColor: "#a36e29", borderColor: "#a36e29" }}
+                style={{
+                  backgroundColor: "#a36e29",
+                  borderColor: "#a36e29",
+                }}
               >
                 + Create
               </Button>
@@ -655,7 +865,7 @@ const OrdersTable = () => {
         )}
       </div>
 
-      {/* Modal to display order details */}
+      {/* Order details modal */}
       <Modal
         show={showModal}
         onHide={handleCloseModal}
@@ -665,43 +875,64 @@ const OrdersTable = () => {
         <Modal.Header closeButton>
           <Modal.Title>Orders Details</Modal.Title>
         </Modal.Header>
+
         <Modal.Body style={{ fontSize: "13px" }}>
           {orderDetails && (
             <>
               <h5>Customer Info</h5>
+
               <Table bordered>
                 <tbody>
                   <tr>
                     <td>Mobile</td>
-                    <td>{orderDetails.uniqueData.mobile}</td>
+                    <td>{orderDetails.uniqueData?.mobile || "-"}</td>
                   </tr>
+
                   <tr>
                     <td>Account Name</td>
-                    <td>{orderDetails.uniqueData.account_name}</td>
+                    <td>
+                      {orderDetails.uniqueData?.account_name || "-"}
+                    </td>
                   </tr>
+
                   <tr>
                     <td>Email</td>
-                    <td>{orderDetails.uniqueData.email}</td>
+                    <td>{orderDetails.uniqueData?.email || "-"}</td>
                   </tr>
+
                   <tr>
                     <td>Address</td>
-                    <td>{orderDetails.uniqueData.address1}</td>
+                    <td>
+                      {orderDetails.uniqueData?.address1 || "-"}
+                    </td>
                   </tr>
+
                   <tr>
-                    <td>Invoice Number</td>
-                    <td>{orderDetails.uniqueData.order_number}</td>
+                    <td>Order Number</td>
+                    <td>
+                      {orderDetails.uniqueData?.order_number || "-"}
+                    </td>
                   </tr>
+
                   <tr>
                     <td>Total Amount</td>
-                    <td>{orderDetails.uniqueData.net_amount}</td>
+                    <td>
+                      {orderDetails.uniqueData?.net_amount || 0}
+                    </td>
                   </tr>
                 </tbody>
               </Table>
 
               <h5>Products</h5>
+
               <div className="table-responsive">
                 <Table bordered>
-                  <thead style={{ whiteSpace: "nowrap", fontSize: "13px" }}>
+                  <thead
+                    style={{
+                      whiteSpace: "nowrap",
+                      fontSize: "13px",
+                    }}
+                  >
                     <tr>
                       <th>Bar Code</th>
                       <th>Product Name</th>
@@ -718,66 +949,90 @@ const OrdersTable = () => {
                       <th>Total Price</th>
                       <th>Assigning</th>
                       <th>Worker Name</th>
+                      <th>Worker Phone</th>
                     </tr>
                   </thead>
-                  <tbody style={{ whiteSpace: "nowrap", fontSize: "13px" }}>
-                    {orderDetails.repeatedData.map((product, index) => (
-                      <tr key={index}>
-                        <td>{product.code}</td>
-                        <td>{product.product_name}</td>
-                        <td>{product.metal_type}</td>
-                        <td>{product.purity}</td>
-                        <td>{product.gross_weight}</td>
-                        <td>{product.stone_weight}</td>
-                        <td>{product.wastage_weight}</td>
-                        <td>{product.total_weight_av}</td>
-                        <td>{product.size}</td>
-                        <td>{product.making_charges}</td>
-                        <td>{product.rate}</td>
-                        <td>{product.tax_amt}</td>
-                        <td>{product.total_price}</td>
-                        <td>
-                          {product.assigning === "pending" ? (
-                            canEdit ? (
-                              <Form.Select
-                                onChange={(e) =>
-                                  handleWorkerAssignment(
-                                    orderDetails.uniqueData.order_number,
-                                    product.code,
-                                    e.target.value
-                                  )
-                                }
-                                style={{ fontSize: "13px", width: "120px" }}
-                              >
-                                <option value="">Select Worker</option>
-                                {Array.isArray(accounts) &&
-                                  accounts.map((account, idx) => (
-                                    <option
-                                      key={idx}
-                                      value={account.account_name}
-                                    >
-                                      {account.account_name}
-                                    </option>
-                                  ))}
-                              </Form.Select>
+
+                  <tbody
+                    style={{
+                      whiteSpace: "nowrap",
+                      fontSize: "13px",
+                    }}
+                  >
+                    {orderDetails.repeatedData.map(
+                      (product, index) => (
+                        <tr key={product.id || product.code || index}>
+                          <td>{product.code || "-"}</td>
+                          <td>{product.product_name || "-"}</td>
+                          <td>{product.metal_type || "-"}</td>
+                          <td>{product.purity || "-"}</td>
+                          <td>{product.gross_weight || "-"}</td>
+                          <td>{product.stone_weight || "-"}</td>
+                          <td>{product.wastage_weight || "-"}</td>
+                          <td>{product.total_weight_av || "-"}</td>
+                          <td>{product.size || "-"}</td>
+                          <td>{product.making_charges || "-"}</td>
+                          <td>{product.rate || "-"}</td>
+                          <td>{product.tax_amt || "-"}</td>
+                          <td>{product.total_price || "-"}</td>
+
+                          <td>
+                            {product.assigning === "pending" ? (
+                              canEdit ? (
+                                <Form.Select
+                                  onChange={(e) =>
+                                    handleWorkerAssignment(
+                                      orderDetails.uniqueData.order_number,
+                                      product.code,
+                                      e.target.value
+                                    )
+                                  }
+                                  style={{
+                                    fontSize: "13px",
+                                    width: "120px",
+                                  }}
+                                >
+                                  <option value="">
+                                    Select Worker
+                                  </option>
+
+                                  {Array.isArray(accounts) &&
+                                    accounts.map((account, idx) => (
+                                      <option
+                                        key={account.account_id || idx}
+                                        value={account.account_name}
+                                      >
+                                        {account.account_name}
+                                      </option>
+                                    ))}
+                                </Form.Select>
+                              ) : (
+                                <span>Pending (No Permission)</span>
+                              )
                             ) : (
-                              <span>Pending (No Permission)</span>
-                            )
-                          ) : (
-                            <span>{product.account_name} (Assigned)</span>
-                          )}
-                        </td>
-                        <td>{product.worker_name || "not Assigned"}</td>
-                      </tr>
-                    ))}
+                              <span>
+                                {product.account_name || "-"} (Assigned)
+                              </span>
+                            )}
+                          </td>
+
+                          <td>{product.worker_name || "-"}</td>
+                          <td>{product.worker_mobile || "-"}</td>
+                        </tr>
+                      )
+                    )}
                   </tbody>
                 </Table>
               </div>
             </>
           )}
         </Modal.Body>
+
         <Modal.Footer>
-          <Button variant="secondary" onClick={handleCloseModal}>
+          <Button
+            variant="secondary"
+            onClick={handleCloseModal}
+          >
             Close
           </Button>
         </Modal.Footer>

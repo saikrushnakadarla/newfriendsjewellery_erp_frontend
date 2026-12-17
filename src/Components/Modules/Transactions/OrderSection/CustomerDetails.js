@@ -5,7 +5,7 @@ import { AiOutlinePlus } from 'react-icons/ai';
 import { useLocation } from "react-router-dom";
 import baseURL from '../../../../Url/NodeBaseURL';
 
-const CustomerDetails = ({ formData, setFormData, handleCustomerChange, handleAddCustomer, customers, customerImage, setCustomerImage }) => {
+const CustomerDetails = ({ formData, setFormData, handleCustomerChange, handleAddCustomer, customers, customerImage, setCustomerImage, workers = [] }) => {
   const location = useLocation();
 
 
@@ -274,6 +274,38 @@ const CustomerDetails = ({ formData, setFormData, handleCustomerChange, handleAd
             readOnly
           />
         </Col>
+
+        {/* NEW: Worker Name (dropdown of workers) + Worker Phone (auto-filled) */}
+        <Col xs={12} md={2}>
+          <InputField
+            label="Worker Name"
+            name="worker_name"
+            type="select"
+            value={formData.worker_name || ""}
+            onChange={(e) => {
+              const name = e.target.value;
+              const w = workers.find((x) => x.account_name === name);
+              setFormData((prev) => ({
+                ...prev,
+                worker_name: name,
+                worker_mobile: w?.mobile || "",
+              }));
+            }}
+            options={workers.map((w) => ({
+              value: w.account_name,
+              label: w.account_name,
+            }))}
+          />
+        </Col>
+        <Col xs={12} md={2}>
+          <InputField
+            label="Worker Phone"
+            name="worker_mobile"
+            value={formData.worker_mobile || ""}
+            readOnly
+          />
+        </Col>
+
         {customerImage && (
           <Col xs={12} md={2}>
             <div style={{ width: "50px", height: "50px" }}>

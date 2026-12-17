@@ -189,6 +189,9 @@ const styles = StyleSheet.create({
 });
 
 const TaxINVoiceReceipt = ({ repairDetails, }) => {
+        // Worker copy (set by RepairWorkerInvoice) -> "WORKER DETAILS" / "For Worker"
+        const isWorkerCopy = repairDetails?.invoice_type === "Worker Copy";
+
         const currentTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const formatDate = (dateString) => {
                 if (!dateString) return "";
@@ -233,16 +236,20 @@ const TaxINVoiceReceipt = ({ repairDetails, }) => {
                                 {/* First Row */}
                                 <View style={styles.row}>
                                         <View style={[styles.column, { marginTop: 20, width: "20%", marginLeft: 20, fontFamily: "Times-Bold" }]}>
-                                                <Text style={[styles.boldText, { marginBottom: 5 }]}>CUSTOMER DETAILS:</Text>
+                                                <Text style={[styles.boldText, { marginBottom: 5 }]}>
+                                                        {isWorkerCopy ? "WORKER DETAILS:" : "CUSTOMER DETAILS:"}
+                                                </Text>
                                                 <Text style={{ marginBottom: 5 }}>{repairDetails.account_name || ""},</Text>
                                                 <Text style={{ marginBottom: 5 }}>{repairDetails.city}</Text>
                                                 <Text style={{ marginBottom: 5 }}>MOBILE: {repairDetails.mobile}</Text>
                                                 <Text style={{ marginBottom: 5 }}>PAN NO: {repairDetails.pan_card}</Text>
-                                                <Image
-                                                        source={{ uri: `${baseURL}/uploads/${repairDetails.customerImage}` }}
-                                                        style={{ width: 40, height: 40, marginBottom: 5 }} // Adjust size as needed
-                                                        resizeMode="cover"
-                                                />
+                                                {repairDetails.customerImage ? (
+                                                        <Image
+                                                                source={{ uri: `${baseURL}/uploads/${repairDetails.customerImage}` }}
+                                                                style={{ width: 40, height: 40, marginBottom: 5 }} // Adjust size as needed
+                                                                resizeMode="cover"
+                                                        />
+                                                ) : null}
                                         </View>
 
                                         <View style={[styles.column, { width: "40%" }]}>
@@ -398,27 +405,6 @@ const TaxINVoiceReceipt = ({ repairDetails, }) => {
 
                                                 <View style={[styles.horizontalLine, { marginTop: -2 }]} />
 
-                                                {/* <View style={[styles.tableRow, { fontFamily: 'Times-Bold' }]}>
-                                                        <Text style={[styles.tableCell, styles.tableCellHeader, styles.lastheight]}></Text>
-                                                        <Text style={[styles.tableCell, styles.tableCellDescription, styles.lastheight]}></Text>
-
-                                                        <Text style={[styles.tableCell, styles.tableCellQty, styles.lastheight]}>
-                                                                {repairDetails.qty}
-                                                        </Text>
-                                                        <Text style={[styles.tableCell, styles.tableCellPurity, styles.lastheight]}></Text>
-                                                        <Text style={[styles.tableCell, styles.tableCellGrossWt, styles.lastheight]}>
-                                                                {repairDetails.gross_weight}
-                                                        </Text>
-
-                                                        <Text style={[styles.tableCell, styles.tableCellTotal, styles.lastheight]}>
-                                                                {repairDetails.net_bill_amount || "0.000"}
-                                                        </Text>
-                                                </View>
-
-
-                                                <View style={[styles.horizontalLine, { marginTop: -2 }]} /> */}
-
-
                                                 <View style={{ flexDirection: "row", justifyContent: "space-between", fontFamily: 'Times-Bold' }}>
                                                         {/* Left Side Content */}
 
@@ -447,12 +433,8 @@ const TaxINVoiceReceipt = ({ repairDetails, }) => {
                                                                                 )
                                                                         ).toFixed(2)}
                                                                 </Text>
-
-                                                                {/* <Text style={{ fontWeight: 'bold', fontSize: '15px', color: 'green', marginLeft: '190px', marginTop: '15px' }}>
-                                                                        Fest Discount: {festivalDiscountAmt}
-                                                                </Text> */}
                                                         </View>
-                                                        {/* {repairDetails.map((repairDetails, index) => ( */}
+
                                                         <View style={{ paddingRight: 10, marginTop: 5 }}>
                                                                 <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 3 }}>
                                                                         <Text style={{ marginRight: "10px" }}>Total Amount:</Text>
@@ -475,7 +457,7 @@ const TaxINVoiceReceipt = ({ repairDetails, }) => {
                                                 <View style={{ flexDirection: "row", marginTop: 20, justifyContent: "space-between", marginBottom: 3, fontFamily: 'Times-Bold' }}>
                                                         {/* Left Side */}
                                                         <View style={{ alignrepairDetailss: "flex-start", paddingLeft: 10 }}>
-                                                                <Text style={[styles.bold]}>For Customer</Text>
+                                                                <Text style={[styles.bold]}>{isWorkerCopy ? "For Worker" : "For Customer"}</Text>
                                                         </View>
 
                                                         {/* Right Side */}
@@ -484,13 +466,6 @@ const TaxINVoiceReceipt = ({ repairDetails, }) => {
                                                         </View>
 
                                                 </View>
-
-                                                {/* <View style={{ flexDirection: "row", justifyContent: "flex-end" }}>
-                                                        {qrCodeUrl && <Image style={styles.qrCode} src={qrCodeUrl} />}
-                                                </View> */}
-
-
-
 
                                         </View>
 

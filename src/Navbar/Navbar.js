@@ -50,13 +50,12 @@ const MENUS = {
       { label: "Purchase", to: "/purchasetable", module: "purchase", also: ["/purchase"] },
       { label: "Repairs", to: "/repairstable", module: "repairs", also: ["/repairs"] },
       { label: "Orders", to: "/orderstable", module: "orders", also: ["/orders"] },
-      { label: "URD Purchase", to: "/urdpurchasetable", module: "urd_purchase", also: ["/urd_purchase"] },
-      // Permission id is "manufacture" (matches Role Permissions page + backend)
-      { label: "Manufacturing", to: "/manufacturingtable", module: "manufacture", also: ["/manufacturing"] },
       { label: "Ledger", to: "/ledger", module: "ledger" },
       { label: "Profit & Loss", to: "/profit-loss", module: "profit_loss" },
       { label: "Balance Sheet", to: "/balance-sheet", module: "balance_sheet" },
       { label: "Trial Balance", to: "/trial-balance", module: "trial_balance" },
+      { label: "URD Purchase", to: "/urdpurchasetable", module: "urd_purchase", also: ["/urd_purchase"] },
+      { label: "Manufacturing", to: "/manufacturingtable", module: "manufacture", also: ["/manufacturing"] }
     ],
   },
 

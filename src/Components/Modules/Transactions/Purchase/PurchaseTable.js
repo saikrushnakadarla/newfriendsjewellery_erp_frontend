@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import DataTable from "../../../Pages/InputField/ExpandedTable";
 import { FaEye, FaEdit, FaTrash } from "react-icons/fa";
@@ -400,6 +400,30 @@ const PurchaseTable = () => {
     }
   };
 
+  // NEW: re-render the currently expanded purchase row with fresh
+  // Tag Pcs / Tags Total / Diff / Sold Qty / Available Qty values.
+  const refreshExpandedRow = () => {
+    const stored = localStorage.getItem("expandedInvoice");
+    if (!stored) return;
+    try {
+      const { invoice, rowIndex } = JSON.parse(stored);
+      if (invoice) handleExpandedDetails(rowIndex, invoice);
+    } catch (e) {
+      console.error("Error refreshing expanded row:", e);
+    }
+  };
+
+  // NEW: keep a ref to the latest version so the window listener never uses stale state/permissions
+  const refreshRef = useRef(refreshExpandedRow);
+  refreshRef.current = refreshExpandedRow;
+
+  // NEW: refresh when the user returns to this tab (e.g. stock added/sold elsewhere)
+  useEffect(() => {
+    const onFocus = () => refreshRef.current();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
+
   const handleCloseModal = () => {
     setShowModal(false);
     setPurchaseDetails(null);
@@ -522,6 +546,7 @@ const PurchaseTable = () => {
   const handleCloseTagModal = () => {
     setSelectedProduct(null);
     setShowTagModal(false);
+    refreshExpandedRow(); // NEW: pick up any tags saved while the modal was open
   };
 
   const handleClaim = (product) => {
@@ -817,6 +842,7 @@ const PurchaseTable = () => {
               handleCloseTagModal={handleCloseTagModal}
               selectedProduct={selectedProduct}
               fetchBalance={fetchBalance}
+              onSaved={refreshExpandedRow} // NEW: refresh the purchase row after every tag save
             />
           )}
         </Modal.Body>

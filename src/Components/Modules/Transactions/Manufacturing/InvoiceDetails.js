@@ -3,10 +3,12 @@ import { Col, Row } from "react-bootstrap";
 import InputField from "./../../Transactions/SalesForm/InputfieldSales";
 import { useLocation } from "react-router-dom";
 
-const InvoiceDetails = ({ formData, setFormData }) => {
+// `label` defaults to "Invoice Number" so the Orders screen is unchanged.
+// Manufacturing passes label="Manufacturing Number" (value comes from /lastManufacturingNumber -> MF001).
+const InvoiceDetails = ({ formData, setFormData, label = "Invoice Number" }) => {
   const location = useLocation();
 
-  // Set the default date value to the current date if it's not already set
+  // Default the date to today
   useEffect(() => {
     if (!formData.date) {
       setFormData((prev) => ({
@@ -16,10 +18,12 @@ const InvoiceDetails = ({ formData, setFormData }) => {
     }
   }, [formData, setFormData]);
 
-  // Update formData.order_number from location.state
+  // Number passed through navigation state
   useEffect(() => {
-    if (location.state?.order_number && formData.order_number !== location.state.order_number) {
-      console.log("Received Invoice Number from navigation:", location.state.order_number);
+    if (
+      location.state?.order_number &&
+      formData.order_number !== location.state.order_number
+    ) {
       setFormData((prev) => ({
         ...prev,
         order_number: location.state.order_number,
@@ -30,24 +34,6 @@ const InvoiceDetails = ({ formData, setFormData }) => {
   return (
     <Col className="sales-form-section">
       <Row>
-        {/* <Col xs={12} md={6}>
-          <InputField
-            label="Terms"
-            type="select"
-            value={formData.terms}
-            name="terms"
-            onChange={(e) =>
-              setFormData((prev) => ({
-                ...prev,
-                terms: e.target.value,
-              }))
-            }
-            options={[
-              { value: "Cash", label: "Cash" },
-              { value: "Credit", label: "Credit" },
-            ]}
-          />
-        </Col> */}
         <Col xs={12} md={12}>
           <InputField
             label="Date:"
@@ -67,7 +53,7 @@ const InvoiceDetails = ({ formData, setFormData }) => {
       <Row>
         <Col xs={12}>
           <InputField
-            label="Invoice Number"
+            label={label}
             name="order_number"
             value={formData.order_number || ""}
             onChange={(e) =>
