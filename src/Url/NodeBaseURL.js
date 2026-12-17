@@ -10,6 +10,10 @@ const baseURL = "http://localhost:5001";
 
 // const baseURL ="https://friendserp3.newfriendsjewellers.com:9097";   
 
-// const baseURL = "https://friendserp.newfriendsjewellers.com:8085";
+// const baseURL = "https://friendserp.newfriendsjewellers.com:8085"; 
+
+// const baseURL = "http://200.141.3.140:3001"; 
+
+
 
 export default baseURL;

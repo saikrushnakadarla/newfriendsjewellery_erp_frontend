@@ -157,7 +157,19 @@ function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const { can, isAdmin, loading } = usePermission();
+  const { can, isAdmin, loading } = usePermission(); 
+
+  const generateUUID = () => {
+  if (crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+    const r = Math.random() * 16 | 0;
+    const v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+};
 
   // Clear page-specific localStorage when leaving /purchase and /orders
   useEffect(() => {
@@ -181,7 +193,7 @@ function Navbar() {
     let tabId = params.get("tabId") || sessionStorage.getItem("tabId");
 
     if (!tabId) {
-      tabId = crypto.randomUUID();
+      tabId = generateUUID();
 
       sessionStorage.setItem("tabId", tabId);
 
