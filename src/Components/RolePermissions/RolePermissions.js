@@ -69,7 +69,8 @@ const MODULE_GROUPS = [
       { id: "repairs", name: "Repairs" },
       { id: "orders", name: "Orders" },
       { id: "urd_purchase", name: "URD Purchase" },
-      { id: "manufacture", name: "Manufacture" }, // NEW
+      { id: "manufacture", name: "Manufacture" }, 
+      { id: "temporary_loan", name: "Temporary Loan" },
       { id: "ledger", name: "Ledger" },
       { id: "profit_loss", name: "Profit & Loss" },
       { id: "balance_sheet", name: "Balance Sheet" },

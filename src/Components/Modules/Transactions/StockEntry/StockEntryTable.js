@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import DataTable from "./DataTable";
 import { FaEdit, FaTrash, FaEye } from "react-icons/fa";
@@ -11,8 +11,15 @@ import axios from "axios";
 import Modal from "react-bootstrap/Modal";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
-import JsBarcode from "jsbarcode";
 import usePermission from "../../../../Components/hooks/usePermissions";
+
+// Colors for the Status badge. Any status not listed here (future ones)
+// falls back to grey, and is still shown in the table.
+const STATUS_COLORS = {
+  available: "#28a745",
+  sold: "#dc3545",
+  "on loan": "#fd7e14",
+};
 
 const StockEntryTable = (selectedProduct) => {
   const navigate = useNavigate();
@@ -100,23 +107,21 @@ const StockEntryTable = (selectedProduct) => {
     }
   }, [formData.Purity, formData.rate_24k]);
 
+  // FIXED: no longer filters by Status. All records are shown
+  // (Available, Sold, On Loan, and any other status the API returns).
   useEffect(() => {
-  fetch(`${baseURL}/get/opening-tags-entry`)
-    .then((response) => {
-      if (!response.ok) throw new Error("Failed to fetch stock entries");
-      return response.json();
-    })
-    .then((data) => {
-      // Keep both Available and Sold records
-      const stockData = (data.result || []).filter(
-        (item) => item.Status === "Available" || item.Status === "Sold",
-      );
-      setData(stockData);
-    })
-    .catch((error) => {
-      console.error("Error fetching stock entries:", error);
-    });
-}, []);
+    fetch(`${baseURL}/get/opening-tags-entry`)
+      .then((response) => {
+        if (!response.ok) throw new Error("Failed to fetch stock entries");
+        return response.json();
+      })
+      .then((data) => {
+        setData(data.result || []);
+      })
+      .catch((error) => {
+        console.error("Error fetching stock entries:", error);
+      });
+  }, []);
 
   useEffect(() => {
     const grossWeight = parseFloat(formData.Gross_Weight) || 0;
@@ -631,17 +636,11 @@ const StockEntryTable = (selectedProduct) => {
   };
 
   const totalGrossWt = useMemo(() => {
-    return data.reduce(
-      (sum, row) => sum + Number(row.Gross_Weight || 0),
-      0
-    );
+    return data.reduce((sum, row) => sum + Number(row.Gross_Weight || 0), 0);
   }, [data]);
 
   const totalNetWt = useMemo(() => {
-    return data.reduce(
-      (sum, row) => sum + Number(row.TotalWeight_AW || 0),
-      0
-    );
+    return data.reduce((sum, row) => sum + Number(row.TotalWeight_AW || 0), 0);
   }, [data]);
 
   const columns = useMemo(() => {
@@ -671,7 +670,29 @@ const StockEntryTable = (selectedProduct) => {
       { Header: "MC", accessor: "Making_Charges" },
       { Header: "Rate", accessor: "rate" },
       { Header: "Total Amt", accessor: "total_price" },
-      { Header: "Status", accessor: "Status" },
+      {
+        Header: "Status",
+        accessor: "Status",
+        Cell: ({ value }) => {
+          if (!value) return "";
+          const label = String(value).trim();
+          const color = STATUS_COLORS[label.toLowerCase()] || "#6c757d";
+          return (
+            <span
+              style={{
+                backgroundColor: color,
+                color: "#fff",
+                padding: "2px 8px",
+                borderRadius: "10px",
+                fontSize: "12px",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {label}
+            </span>
+          );
+        },
+      },
       {
         Header: "Barcode",
         Cell: ({ row }) => (
@@ -756,7 +777,6 @@ const StockEntryTable = (selectedProduct) => {
               <h3>Stock</h3>
 
               <div className="d-flex gap-2">
-                {/* NEW: Stock Transfer button */}
                 {canDelete && (
                   <Button
                     style={{ backgroundColor: "#28a745", borderColor: "#28a745" }}
@@ -770,7 +790,11 @@ const StockEntryTable = (selectedProduct) => {
                   <Button
                     className="create_but"
                     onClick={() => navigate("/stockEntry")}
-                    style={{ backgroundColor: "#a36e29", borderColor: "#a36e29", display: 'none' }}
+                    style={{
+                      backgroundColor: "#a36e29",
+                      borderColor: "#a36e29",
+                      display: "none",
+                    }}
                   >
                     + Create
                   </Button>

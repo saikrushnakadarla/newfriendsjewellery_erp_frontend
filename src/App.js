@@ -95,6 +95,12 @@ import ManufacturingTable from "./Components/Modules/Transactions/Manufacturing/
 import ManufacturingForm from "./Components/Modules/Transactions/Manufacturing/ManufacturingForm";
 
 
+import TemporaryLoanTable from "./Components/Modules/Transactions/TemporaryLoanSection/TemporayLoanTable";
+import TemporaryLoanForm from "./Components/Modules/Transactions/TemporaryLoanSection/TemporaryLoanForm";
+
+
+
+
 
 
 
@@ -194,27 +200,30 @@ function App() {
           <Route path="/stockReport" element={<StockReport />} />  
 
           <Route path="/profit-loss" element={<ProfitAndLoss />} />
-<Route path="/balance-sheet" element={<BalanceSheet />} />
-<Route path="/trial-balance" element={<TrialBalance />} />
+          <Route path="/balance-sheet" element={<BalanceSheet />} />
+          <Route path="/trial-balance" element={<TrialBalance />} />
 
           <Route path="/ledger" element={<Ledger />} /> 
 
           <Route path="/weightcategory" element={<Categorybyweight />} />
           <Route path="/permission" element={<Permission />} />
-          <Route
-  path="/role-permissions"
-  element={<RolePermissions />}
-/>
+          <Route path="/role-permissions" element={<RolePermissions />}/>
 
-<Route path="/branch1-sales" element={<BranchSales1 />} />
-<Route path="/branch2-sales" element={<BranchSales2 />} />
-<Route path="/branch3-sales" element={<BranchSales3 />} />
-<Route path="/branch1-purchase" element={<BranchPurchase1 />} />
-<Route path="/branch2-purchase" element={<BranchPurchase2 />} />
-<Route path="/branch3-purchase" element={<BranchPurchase3 />} />
+            <Route path="/branch1-sales" element={<BranchSales1 />} />
+            <Route path="/branch2-sales" element={<BranchSales2 />} />
+            <Route path="/branch3-sales" element={<BranchSales3 />} />
+            <Route path="/branch1-purchase" element={<BranchPurchase1 />} />
+            <Route path="/branch2-purchase" element={<BranchPurchase2 />} />
+            <Route path="/branch3-purchase" element={<BranchPurchase3 />} />
 
-<Route path="/manufacturingtable" element={<ManufacturingTable />} />
-<Route path="/manufacturing" element={<ManufacturingForm />} />
+            <Route path="/manufacturingtable" element={<ManufacturingTable />} />
+            <Route path="/manufacturing" element={<ManufacturingForm />} />
+
+            <Route path="/temporaryloantable" element={<TemporaryLoanTable />} />
+            <Route path="/temporaryloan" element={<TemporaryLoanForm/>} />
+
+
+
 
 
         </Routes>

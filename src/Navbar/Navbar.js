@@ -55,7 +55,8 @@ const MENUS = {
       { label: "Balance Sheet", to: "/balance-sheet", module: "balance_sheet" },
       { label: "Trial Balance", to: "/trial-balance", module: "trial_balance" },
       { label: "URD Purchase", to: "/urdpurchasetable", module: "urd_purchase", also: ["/urd_purchase"] },
-      { label: "Manufacturing", to: "/manufacturingtable", module: "manufacture", also: ["/manufacturing"] }
+      { label: "Manufacturing", to: "/manufacturingtable", module: "manufacture", also: ["/manufacturing"] },
+      { label: "Temporary Loan", to: "/temporaryloantable", module: "temporary_loan", also: ["/temporaryloan"] }
     ],
   },
 
@@ -143,6 +144,8 @@ const HEADINGS = {
   "/stockEntryTable": "STOCK",
   "/usertable": "USER",
   "/usermaster": "USER",
+  "/temporaryloan": "TEMPORARY LOAN",
+"/temporaryloantable": "TEMPORARY LOAN",
 };
 
 function Navbar() {
