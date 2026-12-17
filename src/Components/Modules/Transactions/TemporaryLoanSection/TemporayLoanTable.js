@@ -154,8 +154,8 @@ const TemporaryLoanTable = () => {
       { Header: "Return Date", accessor: "return_date", Cell: ({ value }) => formatDate(value) },
       { Header: "Customer", accessor: "account_name" },
       { Header: "Mobile", accessor: "mobile" },
-      { Header: "Worker", accessor: "worker_name", Cell: ({ value }) => value || "-" },
-      { Header: "Worker Phone", accessor: "worker_mobile", Cell: ({ value }) => value || "-" },
+    //   { Header: "Worker", accessor: "worker_name", Cell: ({ value }) => value || "-" },
+    //   { Header: "Worker Phone", accessor: "worker_mobile", Cell: ({ value }) => value || "-" },
       { Header: "Occasion", accessor: "occasion", Cell: ({ value }) => value || "-" },
       { Header: "Items", accessor: "item_count" },
       {

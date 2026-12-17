@@ -305,8 +305,12 @@ const ManufacturingForm = () => {
         total_price: item.total_price ?? "",
         pricing: item.pricing || "By Weight",
         remarks: item.remarks || "",
-        imagePreview:
-          item.imagePreview || item.product_image || item.image || "",
+        imagePreview: (() => {
+          const img = item.imagePreview || item.product_image || item.image || "";
+          return typeof img === "string" && img.startsWith("/uploads/")
+            ? `${baseURL}${img}`
+            : img;
+          })(),
       }));
 
       const oldItems = Array.isArray(manufacturingData.oldItems)

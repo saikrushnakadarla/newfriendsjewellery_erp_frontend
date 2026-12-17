@@ -1,480 +1,611 @@
-import React, { useEffect, useState } from "react";
-import { Page, Text, View, Document, StyleSheet, Image } from "@react-pdf/renderer";
-import logo1 from '../../../../Navbar/Company_logo.png'
+import React from "react";
+import {
+  Page,
+  Text,
+  View,
+  Document,
+  StyleSheet,
+  Image,
+} from "@react-pdf/renderer";
 import { toWords } from "number-to-words";
-import QRCode from "qrcode";
-import baseURL from '../../../../Url/NodeBaseURL';
+import logo1 from "../../../../Navbar/Company_logo.png";
 
 const styles = StyleSheet.create({
-        page: {
-                padding: 5,
-                fontSize: 8,
+  page: {
+    paddingTop: 20,
+    paddingBottom: 25,
+    paddingHorizontal: 28,
+    fontSize: 9,
+    fontFamily: "Times-Roman",
+    color: "#000",
+  },
 
-        },
-        section: {
-                marginBottom: 10,
-        },
-        row: {
-                display: "flex",
-                flexDirection: "row",
-                marginBottom: 10,
-        },
-        // column: {
-        //         width: '33%',
-        // },
-        boldText: {
-                fontWeight: "bold",
+  // Logo gets its own independent row.
+  logoContainer: {
+    width: "100%",
+    height: 62,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 
-        },
-        image1: {
-                // width: 100,F
-                height: 50,
-                // marginTop: 10,
+  logo: {
+    width: 155,
+    height: 55,
+    objectFit: "contain",
+  },
 
-        },
-        image2: {
-                // width: 50,
-                // height: 50,
-                marginTop: 0,
-        },
-        divider: {
-                marginVertical: 10,
-                borderBottomWidth: 1,
-                borderBottomColor: "#000",
-                borderBottomStyle: "solid",
-        },
+  // Main header
+  headerRow: {
+    flexDirection: "row",
+    width: "100%",
+    alignItems: "flex-start",
+    borderBottomWidth: 1,
+    borderBottomColor: "#000",
+    paddingBottom: 9,
+  },
 
-        container: {
-                flex: 1,
-                // justifyContent: 'center', 
-                alignrepairDetailss: 'center',  // Centers the content horizontally
-                padding: 20,
-                marginTop: -80,
-        },
-        heading: {
-                fontWeight: 'bold',
-                fontSize: 10,
-                textAlign: 'center',
-                marginTop: -25,
-                marginBottom: 5,
-        },
-        contentContainer: {
-                flexDirection: 'row',  // Side by side layout
-                alignrepairDetailss: 'center',
-                justifyContent: 'center',
-                borderBottomWidth: 1,  // Horizontal line under both sections
-                borderColor: 'black',
-                // paddingBottom: 20,
-                width: '100%',  // Ensure it spans the entire width
-        },
-        leftColumn: {
-                // flex: 1,
-                // paddingLeft: 100,
-                marginLeft: 100,
-                fontSize: 7,
-        },
-        rightColumn: {
-                flex: 1,
-                paddingLeft: 10,
-                fontSize: 7,
-        },
-        flatNo: {
-                marginBottom: 2,
+  customerColumn: {
+    width: "27%",
+    paddingRight: 7,
+    paddingTop: 5,
+  },
 
-        },
-        cin: {
-                marginBottom: 2,
-        },
-        branch: {
-                fontWeight: 'bold',
-                marginBottom: 2,
-        },
-        branchContent: {
-                marginBottom: 2,
-        },
-        divider1: {
-                width: 1,
-                height: '100%',
-                backgroundColor: 'black',
-        },
+  companyColumn: {
+    width: "46%",
+    paddingHorizontal: 5,
+    alignItems: "center",
+    textAlign: "center",
+  },
 
-        horizontalLine1: {
-                width: '100%',  // Set width to 70%
-                height: 1,
-                // backgroundColor: 'black',
-                alignSelf: 'center',  // Centers the line horizontally within its container
-                marginBottom: 2,
-        },
+  invoiceColumn: {
+    width: "27%",
+    paddingLeft: 7,
+    paddingTop: 2,
+  },
 
-        horizontalLine: {
-                width: '100%',  // Set width to 70%
-                height: 1,
-                backgroundColor: 'black',
-                alignSelf: 'center',  // Centers the line horizontally within its container
-                marginBottom: 2,
-        },
-        boxContainer: {
-                width: '100%',
-                height: 330,
-                marginTop: 5,
-                border: '1px solid black',
-                marginBottom: 20,
-        },
-        table: {
-                width: '100%',
-                borderCollapse: 'collapse',
-        },
-        tableHeader: {
-                backgroundColor: '#f2f2f2',
-                fontWeight: 'bold',
-                borderBottomWidth: 1,
-                borderBottomColor: '#000',
-        },
-        tableCell: {
-                // border: '1px solid #000',
-                padding: 5,
-                textAlign: 'center',
-        },
-        tableRow: {
-                display: 'flex',
-                flexDirection: 'row',
-                fontFamily: 'Times-Roman'
-        },
-        tableCellHeader: {
-                width: '5%',
-                textAlign: 'right',
-                marginTop: '-4'
-        },
-        tableCellDescription: {
-                width: '18%',
-                textAlign: 'left',
-                marginTop: '-4'
-        },
-        tableCellHSN: {
-                width: '15%',
-                textAlign: 'center',
-                marginTop: '-4'
-        },
-        
-        tableCellPurity: {
-                width: '13%',
-                textAlign: 'left',
-                marginTop: '-4'
-        },
-        tableCellGrossWt: {
-                width: '15%',
-                textAlign: 'right',
-                marginTop: '-4'
-        },
-        
-        tableCellTotal: {
-                width: '15%',
-                textAlign: 'right',
-                marginTop: '-4'
-        },
+  companyName: {
+    fontFamily: "Times-Bold",
+    fontSize: 11,
+    textAlign: "center",
+    marginBottom: 7,
+  },
 
-        lastheight: {
-                height: 28,
-                // marginTop:'10'
-        },
-        qrCodeContainer: {
-                alignrepairDetailss: "center",
-                marginTop: 10,
-                marginBottom: 10,
-        },
-        qrCode: {
-                width: 100,
-                height: 100,
-        },
+  companyAddress: {
+    fontSize: 8,
+    lineHeight: 1.35,
+    textAlign: "center",
+    marginBottom: 3,
+  },
+
+  companyCIN: {
+    fontSize: 8,
+    textAlign: "center",
+    marginTop: 3,
+  },
+
+  sectionHeading: {
+    fontFamily: "Times-Bold",
+    fontSize: 9,
+    marginBottom: 7,
+  },
+
+  customerText: {
+    fontFamily: "Times-Bold",
+    fontSize: 8.5,
+    marginBottom: 5,
+    lineHeight: 1.25,
+  },
+
+  invoiceTitle: {
+    fontFamily: "Times-Bold",
+    fontSize: 13,
+    textAlign: "center",
+    marginBottom: 12,
+  },
+
+  invoiceInfoRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 7,
+  },
+
+  invoiceLabel: {
+    fontFamily: "Times-Bold",
+    fontSize: 8,
+  },
+
+  invoiceValue: {
+    fontFamily: "Times-Bold",
+    fontSize: 8,
+    textAlign: "right",
+  },
+
+  contactRow: {
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 7,
+    borderBottomWidth: 1,
+    borderBottomColor: "#000",
+  },
+
+  contactText: {
+    fontSize: 9,
+    textAlign: "center",
+  },
+
+  // Invoice table outer box
+  invoiceBox: {
+    width: "100%",
+    minHeight: 455,
+    borderWidth: 1,
+    borderColor: "#000",
+    marginTop: 8,
+    paddingBottom: 10,
+  },
+
+  table: {
+    width: "100%",
+  },
+
+  tableRow: {
+    flexDirection: "row",
+    width: "100%",
+    minHeight: 27,
+    borderBottomWidth: 1,
+    borderBottomColor: "#000",
+    alignItems: "stretch",
+  },
+
+  tableHeader: {
+    backgroundColor: "#f2f2f2",
+    minHeight: 28,
+  },
+
+  tableCell: {
+    paddingVertical: 6,
+    paddingHorizontal: 3,
+    justifyContent: "center",
+    textAlign: "center",
+    fontSize: 8,
+    borderRightWidth: 1,
+    borderRightColor: "#000",
+  },
+
+  tableCellLast: {
+    borderRightWidth: 0,
+  },
+
+  cellSI: { width: "6%" },
+  cellCategory: { width: "18%" },
+  cellItem: { width: "18%" },
+  cellMetal: { width: "14%" },
+  cellPurity: { width: "13%" },
+  cellWeight: { width: "16%" },
+  cellTotal: { width: "15%" },
+
+  headerText: {
+    fontFamily: "Times-Bold",
+    fontSize: 8,
+  },
+
+  amountSection: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: 10,
+    paddingTop: 15,
+  },
+
+  paymentDetails: {
+    width: "55%",
+  },
+
+  paymentText: {
+    fontFamily: "Times-Bold",
+    fontSize: 9,
+    marginBottom: 5,
+  },
+
+  totalSection: {
+    width: "40%",
+    alignItems: "flex-end",
+  },
+
+  totalRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    width: "100%",
+    marginBottom: 5,
+  },
+
+  totalText: {
+    fontFamily: "Times-Bold",
+    fontSize: 9,
+  },
+
+  wordsContainer: {
+    width: "100%",
+    alignItems: "center",
+    paddingHorizontal: 10,
+    marginTop: 12,
+  },
+
+  wordsText: {
+    fontFamily: "Times-Bold",
+    fontSize: 9,
+    textAlign: "center",
+  },
+
+  signatureRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    width: "100%",
+    marginTop: 30,
+    paddingHorizontal: 10,
+  },
+
+  signatureText: {
+    fontFamily: "Times-Bold",
+    fontSize: 9,
+  },
 });
 
-const TaxINVoiceReceipt = ({ repairDetails, }) => {
-        // Worker copy (set by RepairWorkerInvoice) -> "WORKER DETAILS" / "For Worker"
-        const isWorkerCopy = repairDetails?.invoice_type === "Worker Copy";
+const TaxINVoiceReceipt = ({ repairDetails = {} }) => {
+  const isWorkerCopy =
+    repairDetails?.invoice_type === "Worker Copy";
 
-        const currentTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        const formatDate = (dateString) => {
-                if (!dateString) return "";
-                const date = new Date(dateString);
-                const day = String(date.getDate()).padStart(2, '0');
-                const month = String(date.getMonth() + 1).padStart(2, '0'); // Months are 0-based
-                const year = date.getFullYear();
-                return `${day}-${month}-${year}`;
-        };
-        const netBillValueInWords = toWords(repairDetails?.net_bill_amount ?? 0).replace(/(^\w|\s\w)/g, (m) => m.toUpperCase());
-        const [loading, setLoading] = useState(true); // State for loading
-        const [error, setError] = useState(null); // State for error handling
-        const [data, setData] = useState([]); // State to store table data
-        const fetchProducts = async () => {
-                try {
-                        const response = await fetch(`${baseURL}/get/products`);
-                        if (!response.ok) {
-                                throw new Error('Failed to fetch products');
-                        }
-                        const result = await response.json();
-                        setData(result);
-                        console.log("result=", result)
-                } catch (error) {
-                        setError(error.message);
-                } finally {
-                        setLoading(false);
-                }
-        };
+  const currentTime = new Date().toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
 
-        useEffect(() => {
-                fetchProducts();
-        }, []);
+  const formatDate = (dateString) => {
+    if (!dateString) return "";
 
-        // const matchedProduct = data.product_name === repairDetails.category;
-        const matchedProduct = data.find(product => product.product_name === repairDetails.category);
-        console.log("matchedProduct=", matchedProduct)
+    const date = new Date(dateString);
 
+    if (Number.isNaN(date.getTime())) return "";
 
-        return (
-                <Document>
-                        <Page size="A4" style={styles.page}>
-                                {/* First Row */}
-                                <View style={styles.row}>
-                                        <View style={[styles.column, { marginTop: 20, width: "20%", marginLeft: 20, fontFamily: "Times-Bold" }]}>
-                                                <Text style={[styles.boldText, { marginBottom: 5 }]}>
-                                                        {isWorkerCopy ? "WORKER DETAILS:" : "CUSTOMER DETAILS:"}
-                                                </Text>
-                                                <Text style={{ marginBottom: 5 }}>{repairDetails.account_name || ""},</Text>
-                                                <Text style={{ marginBottom: 5 }}>{repairDetails.city}</Text>
-                                                <Text style={{ marginBottom: 5 }}>MOBILE: {repairDetails.mobile}</Text>
-                                                <Text style={{ marginBottom: 5 }}>PAN NO: {repairDetails.pan_card}</Text>
-                                                {repairDetails.customerImage ? (
-                                                        <Image
-                                                                source={{ uri: `${baseURL}/uploads/${repairDetails.customerImage}` }}
-                                                                style={{ width: 40, height: 40, marginBottom: 5 }} // Adjust size as needed
-                                                                resizeMode="cover"
-                                                        />
-                                                ) : null}
-                                        </View>
+    const day = String(date.getDate()).padStart(2, "0");
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const year = date.getFullYear();
 
-                                        <View style={[styles.column, { width: "40%" }]}>
-                                                <Image style={styles.image1} src={logo1} />
-                                        </View>
+    return `${day}-${month}-${year}`;
+  };
 
-                                        <View style={[styles.column, { width: "10%" }]}></View>
+  const amount = Number(repairDetails.net_bill_amount || 0);
 
-                                        <View style={[styles.column, { marginTop: 0, width: "20%", marginLeft: 20, fontFamily: "Times-Bold" }]}>
-                                                <Text style={{ fontWeight: "bold", fontSize: 12, marginBottom: 10, marginLeft: 20 }}>TAX INVOICE</Text>
+  const netBillValueInWords = toWords(
+    Math.round(amount)
+  ).replace(/(^\w|\s\w)/g, (m) => m.toUpperCase());
 
-                                                {/* BILL NO */}
-                                                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 5 }}>
-                                                        <Text>BILL NO:</Text>
-                                                        <Text style={{ textAlign: "right", flex: 1 }}>{repairDetails.invoice_number}</Text>
-                                                </View>
+  const cash = Number(repairDetails.cash_amount || 0);
+  const card = Number(repairDetails.card_amt || 0);
+  const cheque = Number(repairDetails.chq_amt || 0);
+  const online = Number(repairDetails.online_amt || 0);
 
-                                                {/* DATE */}
-                                                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 5 }}>
-                                                        <Text>DATE:</Text>
-                                                        <Text style={{ textAlign: "right", flex: 1 }}>{formatDate(repairDetails.date)}</Text>
-                                                </View>
+  const balance = amount - (cash + card + cheque + online);
 
+  const customerName =
+    repairDetails.account_name ||
+    repairDetails.customer_name ||
+    "";
 
-                                                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 5 }}>
-                                                        <Text>TIME:</Text>
-                                                        <Text style={{ textAlign: "right", flex: 1 }}>
-                                                                {currentTime}
-                                                        </Text>
-                                                </View>
+  const mobile =
+    repairDetails.mobile ||
+    repairDetails.customer_mobile ||
+    "";
 
+  return (
+    <Document>
+      <Page size="A4" style={styles.page}>
 
-                                                {/* STAFF */}
-                                                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 5 }}>
-                                                        <Text>STAFF:</Text>
-                                                        <Text style={{ textAlign: "right", flex: 1 }}>Sadashri Jewels</Text>
-                                                </View>
+        {/* 1. LOGO - SEPARATE TOP SECTION */}
+        <View style={styles.logoContainer}>
+          <Image
+            src={logo1}
+            style={styles.logo}
+          />
+        </View>
 
-                                                {/* GSTIN */}
-                                                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 5 }}>
-                                                        <Text>GSTIN:</Text>
-                                                        <Text style={{ textAlign: "right", flex: 1 }}>29ABMCS9253K1ZG</Text>
-                                                </View>
-                                        </View>
-                                </View>
+        {/* 2. CUSTOMER / COMPANY / INVOICE HEADER */}
+        <View style={styles.headerRow}>
 
+          {/* CUSTOMER OR WORKER DETAILS */}
+          <View style={styles.customerColumn}>
+            <Text style={styles.sectionHeading}>
+              {isWorkerCopy
+                ? "WORKER DETAILS:"
+                : "CUSTOMER DETAILS:"}
+            </Text>
 
-                                <View style={styles.container}>
-                                        {/* Centered Heading */}
-                                        <Text style={[styles.heading, { fontFamily: 'Times-Bold', }]}>SADASHRI VENTURES PRIVATE LIMITED</Text>
+            <Text style={styles.customerText}>
+              {customerName}
+            </Text>
 
-                                        {/* Flat No. and Branch section */}
-                                        <View style={styles.contentContainer}>
+            <Text style={styles.customerText}>
+              {repairDetails.address1 ||
+                repairDetails.address ||
+                repairDetails.city ||
+                ""}
+            </Text>
 
-                                                {/* Flat No. Section */}
-                                                <View style={styles.leftColumn}>
-                                                        <Text style={styles.flatNo}>Flat No : 1323/1324, 16th B Cross Housing </Text>
-                                                        <Text style={styles.cin}>Board Colony EWS 3rd Phase, Yelahanka New </Text>
-                                                        <Text style={styles.cin}>Town, Bengaluru Urban, Karnataka - 560064.</Text>
-                                                        <Text style={styles.cin}>CIN : U46498KA2024PTC185784</Text>
+            <Text style={styles.customerText}>
+              MOBILE: {mobile}
+            </Text>
 
-                                                </View>
+            <Text style={styles.customerText}>
+              PAN NO: {repairDetails.pan_card || ""}
+            </Text>
+          </View>
 
-                                                {/* Vertical Divider */}
-                                                <View style={styles.divider1} />
+          {/* COMPANY DETAILS */}
+          <View style={styles.companyColumn}>
+            <Text style={styles.companyName}>
+              SADASHRI VENTURES PRIVATE LIMITED
+            </Text>
 
-                                                {/* Branch Section */}
-                                                <View style={styles.rightColumn}>
-                                                        <Text style={[styles.branch, { fontFamily: 'Times-Bold' }]}>BRANCH:</Text>
-                                                        <Text style={styles.branchContent}>Shop no. 1 No.2063, Dairy Circle, </Text>
-                                                        <Text style={styles.branchContent}> Asha Arcade, 16th B Cross Rd,</Text>
-                                                        <Text style={styles.branchContent}>Yalahanka New Town, Bangalore - 064</Text>
-                                                </View>
-                                        </View>
+            <Text style={styles.companyAddress}>
+              Flat No: 1323/1324, 16th B Cross Housing
+            </Text>
 
-                                        {/* Horizontal Divider under both sections */}
-                                        <View style={styles.horizontalLine1} />
+            <Text style={styles.companyAddress}>
+              Board Colony EWS 3rd Phase, Yelahanka New Town,
+            </Text>
 
-                                        <View style={{ textAlign: 'center' }}>
-                                                <Text>
-                                                        Mob : 9964644424 EMAIL : sadashri.Yel@gmail.com
-                                                </Text>
-                                        </View>
+            <Text style={styles.companyAddress}>
+              Bengaluru Urban, Karnataka - 560064.
+            </Text>
 
+            <Text style={styles.companyCIN}>
+              CIN: U46498KA2024PTC185784
+            </Text>
 
-                                        <View style={styles.boxContainer}>
-                                                <View style={styles.table}>
-                                                        
-                                                        <View style={[styles.tableRow, { fontFamily: 'Times-Bold' }]}>
-                                                                <Text style={[styles.tableCell, styles.tableCellHeader]}>SI</Text>
-                                                                <View style={styles.divider1} />
+            <View
+              style={{
+                width: "100%",
+                borderTopWidth: 1,
+                borderTopColor: "#000",
+                marginTop: 6,
+                paddingTop: 5,
+              }}
+            >
+              <Text style={styles.headerText}>
+                BRANCH:
+              </Text>
 
-                                                                <Text style={[styles.tableCell, styles.tableCellDescription]}>Category</Text>
-                                                                <View style={styles.divider1} />
+              <Text style={styles.companyAddress}>
+                Shop No. 1 No.2063, Dairy Circle,
+              </Text>
 
-                                                                <Text style={[styles.tableCell, styles.tableCellDescription]}>Item</Text>
-                                                                <View style={styles.divider1} />
+              <Text style={styles.companyAddress}>
+                Asha Arcade, 16th B Cross Rd,
+              </Text>
 
-                                                                <Text style={[styles.tableCell, styles.tableCellHSN]}>MetalType</Text>
-                                                                <View style={styles.divider1} />
+              <Text style={styles.companyAddress}>
+                Yelahanka New Town, Bangalore - 064
+              </Text>
+            </View>
+          </View>
 
-                                                                <Text style={[styles.tableCell, styles.tableCellPurity]}>Purity</Text>
-                                                                <View style={styles.divider1} />
+          {/* INVOICE DETAILS */}
+          <View style={styles.invoiceColumn}>
+            <Text style={styles.invoiceTitle}>
+              TAX INVOICE
+            </Text>
 
-                                                                <Text style={[styles.tableCell, styles.tableCellGrossWt]}>Gross.Wt
-                                                                        <Text style={{ fontFamily: 'Times-Roman', fontSize: 7 }}>  In Gms</Text>
-                                                                </Text>
-                                                                <View style={styles.divider1} />
+            <View style={styles.invoiceInfoRow}>
+              <Text style={styles.invoiceLabel}>
+                BILL NO:
+              </Text>
+              <Text style={styles.invoiceValue}>
+                {repairDetails.invoice_number || ""}
+              </Text>
+            </View>
 
-                                                                <Text style={[styles.tableCell, styles.tableCellTotal]}>Total</Text>
-                                                        </View>
-                                                        <View style={styles.horizontalLine} />
+            <View style={styles.invoiceInfoRow}>
+              <Text style={styles.invoiceLabel}>
+                DATE:
+              </Text>
+              <Text style={styles.invoiceValue}>
+                {formatDate(repairDetails.date)}
+              </Text>
+            </View>
 
-                                                        {/* Add rows of data below */}
+            <View style={styles.invoiceInfoRow}>
+              <Text style={styles.invoiceLabel}>
+                TIME:
+              </Text>
+              <Text style={styles.invoiceValue}>
+                {currentTime}
+              </Text>
+            </View>
 
-                                                        <View style={[styles.tableRow, { fontFamily: 'Times-Roman' }]} >
-                                                                <Text style={[styles.tableCell, styles.tableCellHeader]}>1</Text>
-                                                                <View style={[styles.divider1, { marginTop: -2 }]} />
+            <View style={styles.invoiceInfoRow}>
+              <Text style={styles.invoiceLabel}>
+                STAFF:
+              </Text>
+              <Text style={styles.invoiceValue}>
+                Sadashri Jewels
+              </Text>
+            </View>
 
-                                                                <Text style={[styles.tableCell, styles.tableCellDescription]}>
-                                                                        {repairDetails.category}
-                                                                </Text>
-                                                                <View style={[styles.divider1, { marginTop: -2 }]} />
-                                                                <Text style={[styles.tableCell, styles.tableCellDescription]}>
-                                                                        {repairDetails.product_name || "N/A"}
-                                                                </Text>
-                                                                <View style={[styles.divider1, { marginTop: -2 }]} />
+            <View style={styles.invoiceInfoRow}>
+              <Text style={styles.invoiceLabel}>
+                GSTIN:
+              </Text>
+              <Text style={styles.invoiceValue}>
+                29ABMCS9253K1ZG
+              </Text>
+            </View>
+          </View>
+        </View>
 
-                                                                <Text style={[styles.tableCell, styles.tableCellHSN]}>
-                                                                        {repairDetails.metal_type || "0"}
-                                                                </Text>
-                                                                <View style={[styles.divider1, { marginTop: -2 }]} />
-                                                                <Text style={[styles.tableCell, styles.tableCellPurity]}>
-                                                                        {repairDetails.purity || "0.00"}
-                                                                </Text>
+        {/* 3. CONTACT DETAILS */}
+        <View style={styles.contactRow}>
+          <Text style={styles.contactText}>
+            Mob: 9964644424 | EMAIL: sadashri.Yel@gmail.com
+          </Text>
+        </View>
 
-                                                                <View style={[styles.divider1, { marginTop: -2 }]} />
+        {/* 4. INVOICE TABLE AND PAYMENT DETAILS */}
+        <View style={styles.invoiceBox}>
 
-                                                                <Text style={[styles.tableCell, styles.tableCellGrossWt]}>
-                                                                        {repairDetails.gross_weight || "0.000"}
-                                                                </Text>
+          {/* TABLE HEADER */}
+          <View style={[styles.table, { marginTop: 0 }]}>
+            <View style={[styles.tableRow, styles.tableHeader]}>
 
-                                                                <View style={[styles.divider1, { marginTop: -2 }]} />
+              <View style={[styles.tableCell, styles.cellSI]}>
+                <Text style={styles.headerText}>SI</Text>
+              </View>
 
-                                                                <Text style={[styles.tableCell, styles.tableCellTotal]}>
-                                                                        {repairDetails.net_bill_amount || "0.000"}
-                                                                </Text>
-                                                        </View>
+              <View style={[styles.tableCell, styles.cellCategory]}>
+                <Text style={styles.headerText}>Category</Text>
+              </View>
 
+              <View style={[styles.tableCell, styles.cellItem]}>
+                <Text style={styles.headerText}>Item</Text>
+              </View>
 
+              <View style={[styles.tableCell, styles.cellMetal]}>
+                <Text style={styles.headerText}>MetalType</Text>
+              </View>
 
-                                                </View>
+              <View style={[styles.tableCell, styles.cellPurity]}>
+                <Text style={styles.headerText}>Purity</Text>
+              </View>
 
-                                                <View style={[styles.horizontalLine, { marginTop: -2 }]} />
+              <View style={[styles.tableCell, styles.cellWeight]}>
+                <Text style={styles.headerText}>
+                  Gross.Wt
+                </Text>
+                <Text style={{ fontSize: 7 }}>
+                  In Gms
+                </Text>
+              </View>
 
-                                                <View style={{ flexDirection: "row", justifyContent: "space-between", fontFamily: 'Times-Bold' }}>
-                                                        {/* Left Side Content */}
+              <View
+                style={[
+                  styles.tableCell,
+                  styles.cellTotal,
+                  styles.tableCellLast,
+                ]}
+              >
+                <Text style={styles.headerText}>Total</Text>
+              </View>
 
-                                                        <View style={{ paddingLeft: 10, marginTop: 20 }}>
-                                                                <Text style={[styles.bold, { marginBottom: 3 }]}>
-                                                                        Cash Recd: {Number(repairDetails.cash_amount || 0)}
-                                                                </Text>
-                                                                <Text style={[styles.bold, { marginBottom: 3 }]}>
-                                                                        Card Recd: {Number(repairDetails.card_amt || 0)}
-                                                                </Text>
-                                                                <Text style={[styles.bold, { marginBottom: 3 }]}>
-                                                                        Cheque Recd: {Number(repairDetails.chq_amt || 0)}
-                                                                </Text>
-                                                                <Text style={[styles.bold]}>
-                                                                        NEFT Recd: {Number(repairDetails.online_amt || 0)} #: Bank:
-                                                                </Text>
-                                                                <Text style={[styles.bold]}>
-                                                                        Balance Amount:{" "}
-                                                                        {(
-                                                                                Number(repairDetails.net_bill_amount || 0) -
-                                                                                (
-                                                                                        Number(repairDetails.cash_amount || 0) +
-                                                                                        Number(repairDetails.chq_amt || 0) +
-                                                                                        Number(repairDetails.card_amt || 0) +
-                                                                                        Number(repairDetails.online_amt || 0)
-                                                                                )
-                                                                        ).toFixed(2)}
-                                                                </Text>
-                                                        </View>
+            </View>
 
-                                                        <View style={{ paddingRight: 10, marginTop: 5 }}>
-                                                                <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 3 }}>
-                                                                        <Text style={{ marginRight: "10px" }}>Total Amount:</Text>
-                                                                        <Text style={{ textAlign: "right" }}>
-                                                                                {repairDetails.net_bill_amount}
-                                                                        </Text>
-                                                                </View>
+            {/* TABLE DATA */}
+            <View style={styles.tableRow}>
 
+              <View style={[styles.tableCell, styles.cellSI]}>
+                <Text>1</Text>
+              </View>
 
-                                                        </View>
+              <View style={[styles.tableCell, styles.cellCategory]}>
+                <Text>{repairDetails.category || ""}</Text>
+              </View>
 
+              <View style={[styles.tableCell, styles.cellItem]}>
+                <Text>{repairDetails.product_name || "N/A"}</Text>
+              </View>
 
-                                                </View>
-                                                <View style={{ textAlign: "center", fontFamily: 'Times-Bold' }}>
-                                                        <Text>
-                                                                (Rupees {netBillValueInWords} Only)
-                                                        </Text>
-                                                </View>
+              <View style={[styles.tableCell, styles.cellMetal]}>
+                <Text>{repairDetails.metal_type || "0"}</Text>
+              </View>
 
-                                                <View style={{ flexDirection: "row", marginTop: 20, justifyContent: "space-between", marginBottom: 3, fontFamily: 'Times-Bold' }}>
-                                                        {/* Left Side */}
-                                                        <View style={{ alignrepairDetailss: "flex-start", paddingLeft: 10 }}>
-                                                                <Text style={[styles.bold]}>{isWorkerCopy ? "For Worker" : "For Customer"}</Text>
-                                                        </View>
+              <View style={[styles.tableCell, styles.cellPurity]}>
+                <Text>{repairDetails.purity || "0.00"}</Text>
+              </View>
 
-                                                        {/* Right Side */}
-                                                        <View style={{ alignrepairDetailss: "flex-end", paddingRight: 10 }}>
-                                                                <Text style={[styles.bold]}>For SADASHRI VENTURES PRIVATE LIMITED</Text>
-                                                        </View>
+              <View style={[styles.tableCell, styles.cellWeight]}>
+                <Text>
+                  {Number(repairDetails.gross_weight || 0).toFixed(3)}
+                </Text>
+              </View>
 
-                                                </View>
+              <View
+                style={[
+                  styles.tableCell,
+                  styles.cellTotal,
+                  styles.tableCellLast,
+                ]}
+              >
+                <Text>{amount.toFixed(2)}</Text>
+              </View>
 
-                                        </View>
+            </View>
+          </View>
 
-                                </View>
+          {/* TOTAL AMOUNT AND PAYMENT DETAILS */}
+          <View style={styles.amountSection}>
 
+            <View style={styles.paymentDetails}>
+              <Text style={styles.paymentText}>
+                Cash Recd: {cash.toFixed(2)}
+              </Text>
 
-                        </Page>
-                </Document>
-        );
+              <Text style={styles.paymentText}>
+                Card Recd: {card.toFixed(2)}
+              </Text>
+
+              <Text style={styles.paymentText}>
+                Cheque Recd: {cheque.toFixed(2)}
+              </Text>
+
+              <Text style={styles.paymentText}>
+                NEFT Recd: {online.toFixed(2)} #: Bank:
+              </Text>
+
+              <Text style={styles.paymentText}>
+                Balance Amount: {balance.toFixed(2)}
+              </Text>
+            </View>
+
+            <View style={styles.totalSection}>
+              <View style={styles.totalRow}>
+                <Text style={styles.totalText}>
+                  Total Amount:
+                </Text>
+
+                <Text style={styles.totalText}>
+                  {amount.toFixed(2)}
+                </Text>
+              </View>
+            </View>
+
+          </View>
+
+          {/* AMOUNT IN WORDS */}
+          <View style={styles.wordsContainer}>
+            <Text style={styles.wordsText}>
+              (Rupees {netBillValueInWords} Only)
+            </Text>
+          </View>
+
+          {/* SIGNATURES */}
+          <View style={styles.signatureRow}>
+
+            <View>
+              <Text style={styles.signatureText}>
+                {isWorkerCopy ? "For Worker" : "For Customer"}
+              </Text>
+            </View>
+
+            <View>
+              <Text style={styles.signatureText}>
+                For SADASHRI VENTURES PRIVATE LIMITED
+              </Text>
+            </View>
+
+          </View>
+
+        </View>
+      </Page>
+    </Document>
+  );
 };
 
 export default TaxINVoiceReceipt;

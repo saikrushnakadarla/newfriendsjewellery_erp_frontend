@@ -110,7 +110,7 @@ const ManufacturingTable = () => {
   const fetchData = async () => {
     try {
       const res = await axios.get(`${baseURL}/get-unique-manufacturing-details`);
-      setData(res.data);
+      setData(Array.isArray(res.data) ? res.data : []);
     } catch (e) {
       console.error("Error fetching manufacturing:", e);
       Swal.fire("Error", "Failed to load manufacturing list.", "error");
@@ -213,8 +213,33 @@ const ManufacturingTable = () => {
   };
 
   const saveEditItem = () => {
+    const pcs = Math.floor(num(editBuf.pcs));
+    if (pcs < 1) {
+      Swal.fire("Invalid Pcs", "Pcs must be at least 1.", "warning");
+      return;
+    }
+    if (num(editBuf.gross_weight) <= 0) {
+      Swal.fire("Invalid weight", "Gross weight must be greater than 0.", "warning");
+      return;
+    }
+
     setReceiveItems((prev) =>
-      prev.map((x, i) => (i === editIdx ? { ...x, ...editBuf } : x))
+      prev.map((x, i) =>
+        i === editIdx
+          ? {
+              ...x,
+              ...editBuf,
+              pcs,
+              // keep Net Wt valid if it was left blank
+              total_weight_av:
+                editBuf.total_weight_av === "" ||
+                editBuf.total_weight_av === null ||
+                editBuf.total_weight_av === undefined
+                  ? editBuf.gross_weight
+                  : editBuf.total_weight_av,
+            }
+          : x
+      )
     );
     setEditIdx(null);
   };
@@ -347,6 +372,8 @@ const ManufacturingTable = () => {
         worker_name: worker?.account_name || null,
         worker_mobile: worker?.mobile || null,
       });
+
+      // instant UI update ...
       setData((prev) =>
         prev.map((r) =>
           r.order_number === order_number
@@ -358,6 +385,9 @@ const ManufacturingTable = () => {
             : r
         )
       );
+      // ... then sync with what is really stored in the database
+      fetchData();
+
       Swal.fire("Success", "Received from Workshop and added to Stock.", "success");
     } catch (e) {
       console.error(e);
@@ -576,6 +606,10 @@ const ManufacturingTable = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, workers, subcategories, canView, canEdit, canDelete, canCreate]);
 
+  // Memoized so the table does not get a brand-new array on every render
+  // (a new array each render can reset the table's internal state).
+  const tableData = useMemo(() => [...data].reverse(), [data]);
+
   /* ---------------------------- permission gates ---------------------------- */
   if (permissionLoading) {
     return <div style={{ padding: 20 }}>Loading permissions…</div>;
@@ -618,7 +652,7 @@ const ManufacturingTable = () => {
         ) : (
           <DataTable
             columns={columns}
-            data={[...data].reverse()}
+            data={tableData}
             initialSearchValue={initialSearchValue}
           />
         )}
@@ -709,6 +743,7 @@ const ManufacturingTable = () => {
                               <Form.Control
                                 size="sm"
                                 type="number"
+                                min="1"
                                 style={{ width: 70 }}
                                 value={editBuf.pcs}
                                 onChange={(e) => setEditBuf({ ...editBuf, pcs: e.target.value })}
@@ -722,6 +757,7 @@ const ManufacturingTable = () => {
                               <Form.Control
                                 size="sm"
                                 type="number"
+                                step="any"
                                 style={{ width: 90 }}
                                 value={editBuf.gross_weight}
                                 onChange={(e) => setEditBuf({ ...editBuf, gross_weight: e.target.value })}
@@ -735,6 +771,7 @@ const ManufacturingTable = () => {
                               <Form.Control
                                 size="sm"
                                 type="number"
+                                step="any"
                                 style={{ width: 90 }}
                                 value={editBuf.total_weight_av}
                                 onChange={(e) => setEditBuf({ ...editBuf, total_weight_av: e.target.value })}
@@ -748,6 +785,7 @@ const ManufacturingTable = () => {
                               <Form.Control
                                 size="sm"
                                 type="number"
+                                step="any"
                                 style={{ width: 110 }}
                                 value={editBuf.total_price}
                                 onChange={(e) => setEditBuf({ ...editBuf, total_price: e.target.value })}

@@ -13,14 +13,6 @@ import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import usePermission from "../../../../Components/hooks/usePermissions";
 
-// Colors for the Status badge. Any status not listed here (future ones)
-// falls back to grey, and is still shown in the table.
-const STATUS_COLORS = {
-  available: "#28a745",
-  sold: "#dc3545",
-  "on loan": "#fd7e14",
-};
-
 const StockEntryTable = (selectedProduct) => {
   const navigate = useNavigate();
   const [data, setData] = useState([]);
@@ -107,7 +99,7 @@ const StockEntryTable = (selectedProduct) => {
     }
   }, [formData.Purity, formData.rate_24k]);
 
-  // FIXED: no longer filters by Status. All records are shown
+  // No Status filter: all records are shown
   // (Available, Sold, On Loan, and any other status the API returns).
   useEffect(() => {
     fetch(`${baseURL}/get/opening-tags-entry`)
@@ -670,29 +662,8 @@ const StockEntryTable = (selectedProduct) => {
       { Header: "MC", accessor: "Making_Charges" },
       { Header: "Rate", accessor: "rate" },
       { Header: "Total Amt", accessor: "total_price" },
-      {
-        Header: "Status",
-        accessor: "Status",
-        Cell: ({ value }) => {
-          if (!value) return "";
-          const label = String(value).trim();
-          const color = STATUS_COLORS[label.toLowerCase()] || "#6c757d";
-          return (
-            <span
-              style={{
-                backgroundColor: color,
-                color: "#fff",
-                padding: "2px 8px",
-                borderRadius: "10px",
-                fontSize: "12px",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {label}
-            </span>
-          );
-        },
-      },
+      // Status shown as plain text (no colored tag)
+      { Header: "Status", accessor: "Status" },
       {
         Header: "Barcode",
         Cell: ({ row }) => (

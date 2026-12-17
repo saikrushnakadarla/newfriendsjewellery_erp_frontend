@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Col, Row, Button, Table } from 'react-bootstrap';
 import InputField from './../../Transactions/SalesForm/InputfieldSales';
 import { useNavigate } from "react-router-dom";
+
 const PaymentDetails = ({
   paymentDetails,
   setPaymentDetails,

@@ -18,8 +18,6 @@ const ACTIONS = ["create", "read", "update", "delete"];
 // Define which actions are allowed per module.
 // If a module is not listed, it defaults to all actions.
 const MODULE_RESTRICTIONS = {
-  rates: ["read"],
-  company_info: ["update", "delete"],
   ledger: ["read"],
   profit_loss: ["read"],
   balance_sheet: ["read"],

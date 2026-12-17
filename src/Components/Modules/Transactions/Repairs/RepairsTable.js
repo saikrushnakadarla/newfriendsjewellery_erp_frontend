@@ -113,6 +113,15 @@ const RepairsTable = () => {
     fetchWorkers();
   }, []);
 
+  // FIX: keep selectedRepair in sync with the freshly fetched repairs list
+  useEffect(() => {
+    setSelectedRepair((prev) => {
+      if (!prev) return prev;
+      const fresh = repairs.find((r) => r.repair_id === prev.repair_id);
+      return fresh || prev;
+    });
+  }, [repairs]);
+
   const getWorker = (id) =>
     workers.find((w) => String(w.account_id) === String(id));
 
@@ -255,15 +264,15 @@ const RepairsTable = () => {
     }
   };
 
-  const deleteRepairRecord = (id) => {
-    axios
-      .delete(`${baseURL}/assigned-repairdetails/${id}`)
-      .then(() => {
-        setAssignedRepairDetails((prev) => prev.filter((r) => r.id !== id));
-        fetchRepairs();
-        fetchAssignedRepairDetails();
-      })
-      .catch((error) => console.error("Error deleting repair:", error));
+  // FIX: waits for the DB delete, then reloads both lists
+  const deleteRepairRecord = async (id) => {
+    try {
+      await axios.delete(`${baseURL}/assigned-repairdetails/${id}`);
+      await refreshData();
+    } catch (error) {
+      console.error("Error deleting repair:", error);
+      alert("Failed to delete. Please try again.");
+    }
   };
 
   /* ----------------------------- receive modal ----------------------------- */
@@ -271,7 +280,7 @@ const RepairsTable = () => {
     () =>
       selectedRepair
         ? assignedRepairDetails.filter(
-            (r) => r.repair_id === selectedRepair.repair_id
+            (r) => String(r.repair_id) === String(selectedRepair.repair_id)
           )
         : [],
     [assignedRepairDetails, selectedRepair]
@@ -475,12 +484,17 @@ const RepairsTable = () => {
     seteditShowModal(true);
   };
 
+  // FIX: reloads assigned rows AND repairs (totals), returns a promise
   const refreshData = async () => {
     try {
-      const response = await axios.get(`${baseURL}/assigned-repairdetails`);
-      if (response.status === 200) setAssignedRepairDetails(response.data);
+      const [assignedRes, repairsRes] = await Promise.all([
+        axios.get(`${baseURL}/assigned-repairdetails`),
+        axios.get(`${baseURL}/get/repairs`),
+      ]);
+      setAssignedRepairDetails(assignedRes.data);
+      setRepairs(repairsRes.data);
     } catch (error) {
-      console.error("Error fetching repair details:", error);
+      console.error("Error refreshing data:", error);
     }
   };
 
@@ -905,7 +919,13 @@ const RepairsTable = () => {
         </Modal>
 
         {/* Receive from Workshop Modal */}
-        <Modal show={showReceiveModal} onHide={() => setShowReceiveModal(false)} size="xl">
+        {/* FIX: enforceFocus={false} so the Edit modal on top can take focus */}
+        <Modal
+          show={showReceiveModal}
+          onHide={() => setShowReceiveModal(false)}
+          size="xl"
+          enforceFocus={false}
+        >
           <Modal.Header closeButton>
             <Modal.Title>Receive from Workshop</Modal.Title>
           </Modal.Header>
@@ -944,8 +964,8 @@ const RepairsTable = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {assignedForSelected.map((repair, index) => (
-                          <tr key={index}>
+                        {assignedForSelected.map((repair) => (
+                          <tr key={repair.id}>
                             <td>{repair.item_name}</td>
                             <td>{repair.purity}</td>
                             <td>{repair.qty}</td>
@@ -969,22 +989,6 @@ const RepairsTable = () => {
                 ) : (
                   <div>No assigned details available</div>
                 )}
-
-                <Modal show={editshowModal} onHide={() => seteditShowModal(false)} centered>
-                  <Modal.Header closeButton>
-                    <Modal.Title>Edit Repair Details</Modal.Title>
-                  </Modal.Header>
-                  <Modal.Body>
-                    {editData && (
-                      <EditRepairForm
-                        repairData={editData}
-                        baseURL={baseURL}
-                        onClose={() => seteditShowModal(false)}
-                        refreshData={refreshData}
-                      />
-                    )}
-                  </Modal.Body>
-                </Modal>
               </div>
             )}
             <Form>
@@ -1021,6 +1025,31 @@ const RepairsTable = () => {
               </Button>
             )}
           </Modal.Footer>
+        </Modal>
+
+        {/* FIX: Edit modal is now a SIBLING of the Receive modal (not nested inside its body) */}
+        <Modal
+          show={editshowModal}
+          onHide={() => seteditShowModal(false)}
+          centered
+          enforceFocus={false}
+          style={{ zIndex: 1070 }}
+          backdropClassName="edit-assigned-backdrop"
+        >
+          <Modal.Header closeButton>
+            <Modal.Title>Edit Repair Details</Modal.Title>
+          </Modal.Header>
+          <Modal.Body>
+            {editData && (
+              <EditRepairForm
+                key={editData.id}
+                repairData={editData}
+                baseURL={baseURL}
+                onClose={() => seteditShowModal(false)}
+                refreshData={refreshData}
+              />
+            )}
+          </Modal.Body>
         </Modal>
 
         {isModalOpen && repairDetails && repairDetails.length > 0 && (
