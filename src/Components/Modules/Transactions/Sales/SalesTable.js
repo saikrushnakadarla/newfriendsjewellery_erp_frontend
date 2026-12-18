@@ -35,7 +35,8 @@ const RepairsTable = () => {
 
     // If still not found, generate new ID
     if (!tabId) {
-      tabId = crypto.randomUUID();
+      // tabId = crypto.randomUUID(); 
+      tabId = generateUUID();
       sessionStorage.setItem('tabId', tabId);
 
       // Update URL without page reload
@@ -99,7 +100,21 @@ const RepairsTable = () => {
     const d = new Date(value);
     if (isNaN(d.getTime())) return String(value);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
+  }; 
+
+
+  // Fallback UUID generator for non-secure contexts (HTTP)
+const generateUUID = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  // RFC4122 v4 fallback
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+};
 
   const generateInvoicePdf = async (row) => {
     const inv = String(row.invoice_number || '').trim();
@@ -456,7 +471,9 @@ const RepairsTable = () => {
       cancelButtonText: 'No, cancel',
     });
 
-    const tabId = crypto.randomUUID();
+    // const tabId = crypto.randomUUID(); 
+
+  const tabId = generateUUID();
 
     if (result.isConfirmed) {
       try {
@@ -633,7 +650,9 @@ const RepairsTable = () => {
   };
   const handleCreate = () => {
     // Generate a new tab ID or use existing one if available
-    const tabId = crypto.randomUUID();
+    // const tabId = crypto.randomUUID(); 
+
+    const tabId = generateUUID();
 
     // Navigate to sales page with the tabId
     navigate(`/sales?tabId=${tabId}`);
