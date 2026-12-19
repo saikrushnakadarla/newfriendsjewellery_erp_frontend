@@ -7,6 +7,32 @@ import axios from "axios";
 
 import baseURL from "../../../../Url/NodeBaseURL";
 
+// ---------- DATE FIELD RESTRICTIONS (calendar picker only, 4-digit year) ----------
+const MAX_DATE = "9999-12-31";
+const DATE_FIELDS = ["birthday", "anniversary"];
+
+// Keys that are still allowed inside a date field (navigation / clearing only)
+const ALLOWED_DATE_KEYS = [
+  "Tab", "Shift", "Escape", "Enter",
+  "Backspace", "Delete",
+  "ArrowLeft", "ArrowRight",
+];
+
+// Block typing in date fields (user must pick from the calendar)
+const blockDateTyping = (e) => {
+  if (ALLOWED_DATE_KEYS.includes(e.key)) return;
+  e.preventDefault();
+};
+const blockDateEvent = (e) => e.preventDefault(); // paste / drop
+
+// Spread on the <Col> that wraps a date InputField
+const dateFieldGuards = {
+  onKeyDown: blockDateTyping,
+  onPaste: blockDateEvent,
+  onDrop: blockDateEvent,
+};
+// ---------------------------------------------------------------------------------
+
 
 const RepairForm = () => {
   const navigate = useNavigate();
@@ -106,6 +132,13 @@ const RepairForm = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+
+    // DATE FIX: year (YYYY) can be at most 4 digits - ignore anything longer
+    if (DATE_FIELDS.includes(name) && value) {
+      const year = value.split("-")[0].replace(/^[+-]/, "");
+      if (year.length > 4) return;
+    }
+
     let updatedValue = value;
 
     switch (name) {
@@ -472,22 +505,24 @@ const RepairForm = () => {
                 onChange={handleChange}
               />
             </Col>
-            <Col xs={12} md={3}>
+            <Col xs={12} md={3} {...dateFieldGuards}>
               <InputField
                 label="Birthday On"
                 name="birthday"
                 type="date"
                 value={formData.birthday}
                 onChange={handleChange}
+                max={MAX_DATE}
               />
             </Col>
-            <Col xs={12} md={2}>
+            <Col xs={12} md={2} {...dateFieldGuards}>
               <InputField
                 label="Anniversary On"
                 name="anniversary"
                 type="date"
                 value={formData.anniversary}
                 onChange={handleChange}
+                max={MAX_DATE}
               />
             </Col>
             <Col xs={12} md={3}>

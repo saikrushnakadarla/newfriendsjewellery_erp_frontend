@@ -18,6 +18,32 @@ const getToday = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+// ---------- DATE FIELD RESTRICTIONS (calendar picker only, 4-digit year) ----------
+const MAX_DATE = "9999-12-31";
+const DATE_FIELDS = ["created_at", "birthday", "anniversary"];
+
+// Keys that are still allowed inside a date field (navigation / clearing only)
+const ALLOWED_DATE_KEYS = [
+  "Tab", "Shift", "Escape", "Enter",
+  "Backspace", "Delete",
+  "ArrowLeft", "ArrowRight",
+];
+
+// Block typing in date fields (user must pick from the calendar)
+const blockDateTyping = (e) => {
+  if (ALLOWED_DATE_KEYS.includes(e.key)) return;
+  e.preventDefault();
+};
+const blockDateEvent = (e) => e.preventDefault(); // paste / drop
+
+// Spread on the <Col> that wraps a date InputField
+const dateFieldGuards = {
+  onKeyDown: blockDateTyping,
+  onPaste: blockDateEvent,
+  onDrop: blockDateEvent,
+};
+// ---------------------------------------------------------------------------------
+
 function Customer_Master() {
   const location = useLocation();
   const [formData, setFormData] = useState({
@@ -129,6 +155,13 @@ function Customer_Master() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+
+    // DATE FIX: year (YYYY) can be at most 4 digits - ignore anything longer
+    if (DATE_FIELDS.includes(name) && value) {
+      const year = value.split("-")[0].replace(/^[+-]/, "");
+      if (year.length > 4) return;
+    }
+
     let updatedValue = value;
 
     switch (name) {
@@ -289,7 +322,7 @@ function Customer_Master() {
     setIsSaving(true);
 
     try {
-      // Duplicate check (only on baseURL)
+      // Duplicate check (only when creating)
       if (!id) {
         const response = await fetch(`${baseURL}/get/account-details`);
         if (!response.ok) {
@@ -298,7 +331,7 @@ function Customer_Master() {
 
         const result = await response.json();
         const isDuplicateMobile = result.some(
-          (item) => item.mobile === formData.mobile && item.account_id !== id
+          (item) => item.mobile === formData.mobile
         );
 
         if (isDuplicateMobile) {
@@ -308,39 +341,34 @@ function Customer_Master() {
         }
       }
 
-      // ------------------------------
-      // 1️⃣ Prepare FormData for MAIN DB (with images)
-      // ------------------------------
+      // 1) FormData for MAIN DB (with images)
       const formDataToSend = new FormData();
 
-      Object.keys(formData).forEach(key => {
+      Object.keys(formData).forEach((key) => {
+        // never send the "images" field from state (managed separately below)
+        if (key === "images") return;
+
         if (formData[key] !== undefined && formData[key] !== null) {
           formDataToSend.append(key, formData[key]);
         }
       });
 
-      newImages.forEach(image => {
+      newImages.forEach((image) => {
         formDataToSend.append("images", image);
       });
 
-      if (existingImages.length > 0) {
-        formDataToSend.append(
-          "imagesToKeep",
-          JSON.stringify(existingImages)
-        );
+      // ALWAYS send imagesToKeep when editing, even if the list is empty
+      if (id) {
+        formDataToSend.append("imagesToKeep", JSON.stringify(existingImages));
       }
 
-      // ------------------------------
-      // 2️⃣ Main API call (with images)
-      // ------------------------------
+      // 2) Main API call
       const endpoint1 = id
         ? `${baseURL}/edit/account-details/${id}`
         : `${baseURL}/account-details`;
 
-      const method1 = id ? "PUT" : "POST";
-
       const response1 = await fetch(endpoint1, {
-        method: method1,
+        method: id ? "PUT" : "POST",
         body: formDataToSend,
       });
 
@@ -349,57 +377,45 @@ function Customer_Master() {
         throw new Error(errorData.message || "Failed saving to main database");
       }
 
-      // ------------------------------
-      // 3️⃣ Prepare JSON payload for secondary DBs
-      // ------------------------------
-      const jsonPayload = { ...formData };
+      // 3) JSON payload for secondary DBs (without the images array)
+      const { images, ...jsonPayload } = formData;
 
-      // Array of all secondary endpoints (POST only)
       const secondaryEndpoints = [
-        { url: baseURL2, endpoint: "/add-account" },
         { url: baseURL3, endpoint: "/account-details" },
         { url: baseURL4, endpoint: "/account-details" },
-        { url: baseURL5, endpoint: "/account-details" }
+        { url: baseURL5, endpoint: "/account-details" },
       ];
 
-      // Make all secondary API calls
-      const secondaryPromises = secondaryEndpoints.map(async ({ url, endpoint }) => {
-        try {
-          const response = await fetch(`${url}${endpoint}`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify(jsonPayload),
-          });
-          return { url, success: response.ok };
-        } catch (error) {
-          console.error(`Error saving to ${url}:`, error);
-          return { url, success: false };
-        }
-      });
+      const secondaryResults = await Promise.all(
+        secondaryEndpoints.map(async ({ url, endpoint }) => {
+          try {
+            const response = await fetch(`${url}${endpoint}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(jsonPayload),
+            });
+            if (!response.ok) {
+              const body = await response.text().catch(() => "");
+              console.error(`Secondary save failed: ${url}${endpoint}`, response.status, body);
+            }
+            return { url, success: response.ok };
+          } catch (error) {
+            console.error(`Error saving to ${url}:`, error);
+            return { url, success: false };
+          }
+        })
+      );
 
-      const secondaryResults = await Promise.all(secondaryPromises);
-
-      // Check results
-      const successfulSecondary = secondaryResults.filter(result => result.success === true).length;
-      const totalSecondary = secondaryEndpoints.length;
-
-      if (successfulSecondary === totalSecondary) {
-        alert(`Customer ${id ? "updated" : "created"} successfully!`);
-      } else if (successfulSecondary > 0) {
-        alert(`Customer ${id ? "updated" : "created"} successfully!`);
-      } else {
-        alert(`Customer ${id ? "updated" : "created"} successfully!`);
+      const failed = secondaryResults.filter((r) => !r.success);
+      if (failed.length > 0) {
+        console.warn("Secondary servers failed:", failed.map((f) => f.url));
       }
 
-      // ------------------------------
-      // ✔ SUCCESS - Navigate
-      // ------------------------------
+      alert(`Customer ${id ? "updated" : "created"} successfully!`);
+
       navigate(location.state?.from || "/customerstable", {
         state: { mobile: formData.mobile },
       });
-
     } catch (error) {
       console.error("Error:", error);
       alert(error.message || "An error occurred while processing the request.");
@@ -477,14 +493,15 @@ function Customer_Master() {
                 ]}
               />
             </Col>
-            {/* NEW: Date field (stored in created_at) */}
-            <Col md={3}>
+            {/* Date field (stored in created_at) */}
+            <Col md={3} {...dateFieldGuards}>
               <InputField
                 label="Date"
                 name="created_at"
                 type="date"
                 value={formData.created_at}
                 onChange={handleChange}
+                max={MAX_DATE}
               />
             </Col>
             <Col md={4}>
@@ -560,22 +577,24 @@ function Customer_Master() {
                 onChange={handleChange}
               />
             </Col>
-            <Col md={2}>
+            <Col md={2} {...dateFieldGuards}>
               <InputField
                 label="Birthday"
                 name="birthday"
                 type="date"
                 value={formData.birthday}
                 onChange={handleChange}
+                max={MAX_DATE}
               />
             </Col>
-            <Col md={2}>
+            <Col md={2} {...dateFieldGuards}>
               <InputField
                 label="Anniversary"
                 name="anniversary"
                 type="date"
                 value={formData.anniversary}
                 onChange={handleChange}
+                max={MAX_DATE}
               />
             </Col>
             <Col md={4}>

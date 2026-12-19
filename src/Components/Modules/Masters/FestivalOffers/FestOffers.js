@@ -5,6 +5,32 @@ import { Row, Col } from "react-bootstrap";
 import axios from "axios";
 import baseURL from "../../../../Url/NodeBaseURL";
 
+// ---------- DATE FIELD RESTRICTIONS (calendar picker only, 4-digit year) ----------
+const MAX_DATE = "9999-12-31";
+const DATE_FIELDS = ["valid_from", "valid_to"];
+
+// Keys that are still allowed inside a date field (navigation / clearing only)
+const ALLOWED_DATE_KEYS = [
+  "Tab", "Shift", "Escape", "Enter",
+  "Backspace", "Delete",
+  "ArrowLeft", "ArrowRight",
+];
+
+// Block typing in date fields (user must pick from the calendar)
+const blockDateTyping = (e) => {
+  if (ALLOWED_DATE_KEYS.includes(e.key)) return;
+  e.preventDefault();
+};
+const blockDateEvent = (e) => e.preventDefault(); // paste / drop
+
+// Spread on the <Col> that wraps a date InputField
+const dateFieldGuards = {
+  onKeyDown: blockDateTyping,
+  onPaste: blockDateEvent,
+  onDrop: blockDateEvent,
+};
+// ---------------------------------------------------------------------------------
+
 function FestOffers() {
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -52,6 +78,13 @@ function FestOffers() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+
+    // DATE FIX: year (YYYY) can be at most 4 digits - ignore anything longer
+    if (DATE_FIELDS.includes(name) && value) {
+      const year = value.split("-")[0].replace(/^[+-]/, "");
+      if (year.length > 4) return;
+    }
+
     setFormData((prev) => ({
       ...prev,
       [name]: value,
@@ -147,23 +180,25 @@ function FestOffers() {
                 required
               />
             </Col>
-            <Col md={3}>
+            <Col md={3} {...dateFieldGuards}>
               <InputField
                 label="Valid From"
                 name="valid_from"
                 type="date"
                 value={formData.valid_from}
                 onChange={handleChange}
+                max={MAX_DATE}
                 required
               />
             </Col>
-            <Col md={3}>
+            <Col md={3} {...dateFieldGuards}>
               <InputField
                 label="Valid To"
                 name="valid_to"
                 type="date"
                 value={formData.valid_to}
                 onChange={handleChange}
+                max={MAX_DATE}
                 required
               />
             </Col>

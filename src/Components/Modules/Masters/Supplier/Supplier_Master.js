@@ -12,6 +12,32 @@ const getToday = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+// ---------- DATE FIELD RESTRICTIONS (calendar picker only, 4-digit year) ----------
+const MAX_DATE = "9999-12-31";
+const DATE_FIELDS = ["created_at", "birthday", "anniversary"];
+
+// Keys that are still allowed inside a date field (navigation / clearing only)
+const ALLOWED_DATE_KEYS = [
+  "Tab", "Shift", "Escape", "Enter",
+  "Backspace", "Delete",
+  "ArrowLeft", "ArrowRight",
+];
+
+// Block typing in date fields (user must pick from the calendar)
+const blockDateTyping = (e) => {
+  if (ALLOWED_DATE_KEYS.includes(e.key)) return;
+  e.preventDefault();
+};
+const blockDateEvent = (e) => e.preventDefault(); // paste / drop
+
+// Spread on the <Col> that wraps a date InputField
+const dateFieldGuards = {
+  onKeyDown: blockDateTyping,
+  onPaste: blockDateEvent,
+  onDrop: blockDateEvent,
+};
+// ---------------------------------------------------------------------------------
+
 function Supplier_Master() {
   const location = useLocation();
 
@@ -80,6 +106,13 @@ function Supplier_Master() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+
+    // DATE FIX: year (YYYY) can be at most 4 digits - ignore anything longer
+    if (DATE_FIELDS.includes(name) && value) {
+      const year = value.split("-")[0].replace(/^[+-]/, "");
+      if (year.length > 4) return;
+    }
+
     let updatedValue = value;
 
     switch (name) {
@@ -311,14 +344,15 @@ function Supplier_Master() {
                 required
               />
             </Col>
-            {/* NEW: Date field (stored in created_at) */}
-            <Col md={2}>
+            {/* Date field (stored in created_at) */}
+            <Col md={2} {...dateFieldGuards}>
               <InputField
                 label="Date"
                 name="created_at"
                 type="date"
                 value={formData.created_at}
                 onChange={handleChange}
+                max={MAX_DATE}
               />
             </Col>
             {/* <Col md={4}>
@@ -408,24 +442,24 @@ function Supplier_Master() {
               />
             </Col>
 
-            <Col md={2}>
+            <Col md={2} {...dateFieldGuards}>
               <InputField
                 label="Birthday"
                 name="birthday"
                 type="date"
                 value={formData.birthday}
                 onChange={handleChange}
-
+                max={MAX_DATE}
               />
             </Col>
-            <Col md={2}>
+            <Col md={2} {...dateFieldGuards}>
               <InputField
                 label="Anniversary"
                 name="anniversary"
                 type="date"
                 value={formData.anniversary}
                 onChange={handleChange}
-
+                max={MAX_DATE}
               />
             </Col>
             <Col md={4}>
