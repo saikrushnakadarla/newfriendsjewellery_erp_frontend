@@ -45,6 +45,50 @@ const StockEntryTable = (selectedProduct) => {
 
   // --- Existing Data Fetching & Calculation Effects ---
 
+
+  // Make every date input on this page calendar-only (no manual typing / paste)
+useEffect(() => {
+  const isDateInput = (el) =>
+    el && el.tagName === "INPUT" && el.type === "date";
+
+  const openPicker = (el) => {
+    try {
+      el.showPicker?.();
+    } catch (err) {
+      // ignore: showPicker needs a user gesture
+    }
+  };
+
+  const onKeyDown = (e) => {
+    if (!isDateInput(e.target)) return;
+    if (e.key === "Tab") return; // keep keyboard navigation
+    e.preventDefault();
+    if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+      openPicker(e.target);
+    }
+  };
+
+  const block = (e) => {
+    if (isDateInput(e.target)) e.preventDefault();
+  };
+
+  const onClick = (e) => {
+    if (isDateInput(e.target)) openPicker(e.target);
+  };
+
+  document.addEventListener("keydown", onKeyDown, true);
+  document.addEventListener("paste", block, true);
+  document.addEventListener("drop", block, true);
+  document.addEventListener("click", onClick, true);
+
+  return () => {
+    document.removeEventListener("keydown", onKeyDown, true);
+    document.removeEventListener("paste", block, true);
+    document.removeEventListener("drop", block, true);
+    document.removeEventListener("click", onClick, true);
+  };
+}, []);
+
   useEffect(() => {
     const fetchCurrentRates = async () => {
       try {

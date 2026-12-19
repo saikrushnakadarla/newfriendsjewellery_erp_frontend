@@ -3,6 +3,56 @@ import axios from 'axios';
 import './TrialBalance.css';
 import baseURL from '../../../../Url/NodeBaseURL';
 
+// ---------- Date helpers (local time, no UTC shift) ----------
+const MIN_DATE = '2000-01-01';
+
+const pad = (n) => String(n).padStart(2, '0');
+
+const toInputDate = (d) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+const parseLocalDate = (str) => {
+  if (!str) return null;
+  const [y, m, d] = String(str).slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+};
+
+const formatDisplayDate = (str) => {
+  const d = parseLocalDate(str);
+  if (!d || isNaN(d.getTime())) return '-';
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+};
+
+// Default range: 1 April of current financial year -> today
+const getDefaultDateRange = () => {
+  const today = new Date();
+  const startYear = today.getMonth() < 3 ? today.getFullYear() - 1 : today.getFullYear();
+  return {
+    start_date: `${startYear}-04-01`,
+    end_date: toInputDate(today)
+  };
+};
+
+// ---------- Picker-only date input helpers ----------
+// Block keyboard typing (Tab still works for navigation)
+const blockTyping = (e) => {
+  if (e.key !== 'Tab') e.preventDefault();
+};
+
+// Open the calendar popup when the field is clicked / focused
+const openPicker = (e) => {
+  try {
+    if (typeof e.target.showPicker === 'function') e.target.showPicker();
+  } catch (err) {
+    // showPicker can throw if already open or not user-triggered; safe to ignore
+  }
+};
+
 const TrialBalance = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -12,10 +62,20 @@ const TrialBalance = () => {
     end_date: ''
   });
 
-  // Fetch Trial Balance data
-  const fetchTrialBalance = async () => {
-    if (!dateRange.start_date || !dateRange.end_date) {
-      alert('Please select both start and end dates');
+  const todayStr = toInputDate(new Date());
+
+  // Fetch Trial Balance data (dates can be passed explicitly to avoid stale state)
+  const fetchTrialBalance = async (
+    startDate = dateRange.start_date,
+    endDate = dateRange.end_date
+  ) => {
+    if (!startDate || !endDate) {
+      setError('Please select both start and end dates');
+      return;
+    }
+
+    if (startDate > endDate) {
+      setError('Start date cannot be after end date');
       return;
     }
 
@@ -25,8 +85,8 @@ const TrialBalance = () => {
     try {
       const response = await axios.get(`${baseURL}/ledger/trial-balance`, {
         params: {
-          start_date: dateRange.start_date,
-          end_date: dateRange.end_date
+          start_date: startDate,
+          end_date: endDate
         }
       });
 
@@ -35,23 +95,43 @@ const TrialBalance = () => {
       if (response.data.success) {
         setTrialBalanceData(response.data);
       } else {
+        setTrialBalanceData(null);
         setError(response.data.message || 'Failed to fetch Trial Balance data');
       }
     } catch (err) {
       console.error('Error fetching Trial Balance:', err);
-      setError(err.response?.data?.error || 'Failed to fetch Trial Balance data');
+      setTrialBalanceData(null);
+      setError(
+        err.response?.data?.error ||
+          err.response?.data?.message ||
+          'Failed to fetch Trial Balance data'
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  // Handle date change
+  // Handle date change (only valid picker values; keeps start <= end)
   const handleDateChange = (e) => {
     const { name, value } = e.target;
-    setDateRange(prev => ({
-      ...prev,
-      [name]: value
-    }));
+
+    // Ignore empty / out-of-range values (e.g. year 0202)
+    if (!value || value < MIN_DATE || value > todayStr) return;
+
+    setError(null);
+
+    setDateRange((prev) => {
+      const next = { ...prev, [name]: value };
+
+      if (next.start_date && next.end_date && next.start_date > next.end_date) {
+        if (name === 'start_date') {
+          next.end_date = value;
+        } else {
+          next.start_date = value;
+        }
+      }
+      return next;
+    });
   };
 
   // Format currency
@@ -60,28 +140,12 @@ const TrialBalance = () => {
     return `₹${Number(amount).toFixed(2)}`;
   };
 
-  // Set default date range to current financial year
+  // Set default range AND fetch once on mount
   useEffect(() => {
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = today.getMonth();
-    
-    let startYear = year;
-    if (month < 3) {
-      startYear = year - 1;
-    }
-    
-    setDateRange({
-      start_date: `${startYear}-04-01`,
-      end_date: today.toISOString().split('T')[0]
-    });
-  }, []);
-
-  // Auto-fetch on mount
-  useEffect(() => {
-    if (dateRange.start_date && dateRange.end_date) {
-      fetchTrialBalance();
-    }
+    const defaults = getDefaultDateRange();
+    setDateRange(defaults);
+    fetchTrialBalance(defaults.start_date, defaults.end_date);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Handle print
@@ -89,13 +153,20 @@ const TrialBalance = () => {
     window.print();
   };
 
+  const periodStart = trialBalanceData?.period?.start_date || dateRange.start_date;
+  const periodEnd = trialBalanceData?.period?.end_date || dateRange.end_date;
+
   return (
     <div className="tb-container">
       <div className="tb-header">
         <div className="tb-header-top">
           <h2>📒 Trial Balance</h2>
           <div className="tb-header-actions">
-            <button onClick={fetchTrialBalance} className="btn-refresh" disabled={loading}>
+            <button
+              onClick={() => fetchTrialBalance()}
+              className="btn-refresh"
+              disabled={loading}
+            >
               🔄 Refresh
             </button>
             <button onClick={handlePrint} className="btn-print">
@@ -112,7 +183,15 @@ const TrialBalance = () => {
                 name="start_date"
                 value={dateRange.start_date}
                 onChange={handleDateChange}
+                onKeyDown={blockTyping}
+                onPaste={(e) => e.preventDefault()}
+                onDrop={(e) => e.preventDefault()}
+                onClick={openPicker}
+                onFocus={openPicker}
+                min={MIN_DATE}
+                max={dateRange.end_date || todayStr}
                 className="date-input"
+                style={{ cursor: 'pointer' }}
               />
             </div>
             <div className="date-group">
@@ -122,11 +201,19 @@ const TrialBalance = () => {
                 name="end_date"
                 value={dateRange.end_date}
                 onChange={handleDateChange}
+                onKeyDown={blockTyping}
+                onPaste={(e) => e.preventDefault()}
+                onDrop={(e) => e.preventDefault()}
+                onClick={openPicker}
+                onFocus={openPicker}
+                min={dateRange.start_date || MIN_DATE}
+                max={todayStr}
                 className="date-input"
+                style={{ cursor: 'pointer' }}
               />
             </div>
-            <button 
-              onClick={fetchTrialBalance}
+            <button
+              onClick={() => fetchTrialBalance()}
               className="btn-generate"
               disabled={loading}
             >
@@ -153,8 +240,8 @@ const TrialBalance = () => {
           <div className="tb-report-header">
             <h3>Trial Balance</h3>
             <p className="tb-period">
-              For the period from {new Date(trialBalanceData.period.start_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} 
-              to {new Date(trialBalanceData.period.end_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+              For the period from {formatDisplayDate(periodStart)} to{' '}
+              {formatDisplayDate(periodEnd)}
             </p>
           </div>
 

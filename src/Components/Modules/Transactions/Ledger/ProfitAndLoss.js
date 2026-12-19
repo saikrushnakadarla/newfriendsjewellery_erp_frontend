@@ -3,6 +3,55 @@ import axios from 'axios';
 import './ProfitAndLoss.css';
 import baseURL from '../../../../Url/NodeBaseURL';
 
+// ---------- Date helpers (local time, no UTC shift) ----------
+const MIN_DATE = '2000-01-01';
+
+const pad = (n) => String(n).padStart(2, '0');
+
+const toInputDate = (d) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+const parseLocalDate = (str) => {
+  if (!str) return null;
+  const [y, m, d] = String(str).slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+};
+
+const formatDisplayDate = (str) => {
+  const d = parseLocalDate(str);
+  if (!d || isNaN(d.getTime())) return '-';
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+};
+
+const getDefaultDateRange = () => {
+  const today = new Date();
+  const startYear = today.getMonth() < 3 ? today.getFullYear() - 1 : today.getFullYear();
+  return {
+    start_date: `${startYear}-04-01`,
+    end_date: toInputDate(today)
+  };
+};
+
+// ---------- Picker-only date input helpers ----------
+// Block keyboard typing (Tab still works for navigation)
+const blockTyping = (e) => {
+  if (e.key !== 'Tab') e.preventDefault();
+};
+
+// Open the calendar popup when the field is clicked / focused
+const openPicker = (e) => {
+  try {
+    if (typeof e.target.showPicker === 'function') e.target.showPicker();
+  } catch (err) {
+    // showPicker can throw if already open or not user-triggered; safe to ignore
+  }
+};
+
 const ProfitAndLoss = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -12,10 +61,20 @@ const ProfitAndLoss = () => {
     end_date: ''
   });
 
+  const todayStr = toInputDate(new Date());
+
   // Fetch Profit & Loss data
-  const fetchProfitAndLoss = async () => {
-    if (!dateRange.start_date || !dateRange.end_date) {
-      alert('Please select both start and end dates');
+  const fetchProfitAndLoss = async (
+    startDate = dateRange.start_date,
+    endDate = dateRange.end_date
+  ) => {
+    if (!startDate || !endDate) {
+      setError('Please select both start and end dates');
+      return;
+    }
+
+    if (startDate > endDate) {
+      setError('Start date cannot be after end date');
       return;
     }
 
@@ -25,8 +84,8 @@ const ProfitAndLoss = () => {
     try {
       const response = await axios.get(`${baseURL}/ledger/profit-loss`, {
         params: {
-          start_date: dateRange.start_date,
-          end_date: dateRange.end_date
+          start_date: startDate,
+          end_date: endDate
         }
       });
 
@@ -35,71 +94,75 @@ const ProfitAndLoss = () => {
       if (response.data.success) {
         setProfitLossData(response.data);
       } else {
+        setProfitLossData(null);
         setError(response.data.message || 'Failed to fetch Profit & Loss data');
       }
     } catch (err) {
       console.error('Error fetching Profit & Loss:', err);
-      setError(err.response?.data?.error || 'Failed to fetch Profit & Loss data');
+      setProfitLossData(null);
+      setError(
+        err.response?.data?.error ||
+          err.response?.data?.message ||
+          'Failed to fetch Profit & Loss data'
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  // Handle date change
+  // Handle date change (only valid picker values; keeps start <= end)
   const handleDateChange = (e) => {
     const { name, value } = e.target;
-    setDateRange(prev => ({
-      ...prev,
-      [name]: value
-    }));
+
+    // Ignore empty / out-of-range values (e.g. year 0202)
+    if (!value || value < MIN_DATE || value > todayStr) return;
+
+    setError(null);
+
+    setDateRange((prev) => {
+      const next = { ...prev, [name]: value };
+
+      if (next.start_date && next.end_date && next.start_date > next.end_date) {
+        if (name === 'start_date') {
+          next.end_date = value;
+        } else {
+          next.start_date = value;
+        }
+      }
+      return next;
+    });
   };
 
-  // Format currency
   const formatCurrency = (amount) => {
     if (amount === null || amount === undefined || isNaN(amount)) return '₹0.00';
-    return `₹${Number(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return `₹${Number(amount).toLocaleString('en-IN', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    })}`;
   };
 
-  // Get financial year
+  // Financial year based on the selected start date
   const getFinancialYear = () => {
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = today.getMonth();
-    if (month >= 3) {
-      return `${year}-${year + 1}`;
-    } else {
-      return `${year - 1}-${year}`;
-    }
+    const base = parseLocalDate(dateRange.start_date) || new Date();
+    const year = base.getFullYear();
+    const month = base.getMonth();
+    return month >= 3 ? `${year}-${year + 1}` : `${year - 1}-${year}`;
   };
 
-  // Set default date range to current financial year
+  // Set default range AND fetch once on mount
   useEffect(() => {
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = today.getMonth();
-
-    let startYear = year;
-    if (month < 3) {
-      startYear = year - 1;
-    }
-
-    setDateRange({
-      start_date: `${startYear}-04-01`,
-      end_date: today.toISOString().split('T')[0]
-    });
+    const defaults = getDefaultDateRange();
+    setDateRange(defaults);
+    fetchProfitAndLoss(defaults.start_date, defaults.end_date);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Auto-fetch on mount
-  useEffect(() => {
-    if (dateRange.start_date && dateRange.end_date) {
-      fetchProfitAndLoss();
-    }
-  }, []);
-
-  // Handle print
   const handlePrint = () => {
     window.print();
   };
+
+  const periodStart = profitLossData?.period?.start_date || dateRange.start_date;
+  const periodEnd = profitLossData?.period?.end_date || dateRange.end_date;
 
   return (
     <div className="pl-container">
@@ -107,7 +170,11 @@ const ProfitAndLoss = () => {
         <div className="pl-header-top">
           <h2>📊 Profit & Loss Statement</h2>
           <div className="pl-header-actions">
-            <button onClick={fetchProfitAndLoss} className="btn-refresh" disabled={loading}>
+            <button
+              onClick={() => fetchProfitAndLoss()}
+              className="btn-refresh"
+              disabled={loading}
+            >
               🔄 Refresh
             </button>
             <button onClick={handlePrint} className="btn-print">
@@ -124,7 +191,15 @@ const ProfitAndLoss = () => {
                 name="start_date"
                 value={dateRange.start_date}
                 onChange={handleDateChange}
+                onKeyDown={blockTyping}
+                onPaste={(e) => e.preventDefault()}
+                onDrop={(e) => e.preventDefault()}
+                onClick={openPicker}
+                onFocus={openPicker}
+                min={MIN_DATE}
+                max={dateRange.end_date || todayStr}
                 className="date-input"
+                style={{ cursor: 'pointer' }}
               />
             </div>
             <div className="date-group">
@@ -134,11 +209,19 @@ const ProfitAndLoss = () => {
                 name="end_date"
                 value={dateRange.end_date}
                 onChange={handleDateChange}
+                onKeyDown={blockTyping}
+                onPaste={(e) => e.preventDefault()}
+                onDrop={(e) => e.preventDefault()}
+                onClick={openPicker}
+                onFocus={openPicker}
+                min={dateRange.start_date || MIN_DATE}
+                max={todayStr}
                 className="date-input"
+                style={{ cursor: 'pointer' }}
               />
             </div>
             <button
-              onClick={fetchProfitAndLoss}
+              onClick={() => fetchProfitAndLoss()}
               className="btn-generate"
               disabled={loading}
             >
@@ -169,8 +252,8 @@ const ProfitAndLoss = () => {
           <div className="pl-report-header">
             <h3>Profit & Loss Statement</h3>
             <p className="pl-period">
-              For the period from {new Date(profitLossData.period.start_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
-              to {new Date(profitLossData.period.end_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+              For the period from {formatDisplayDate(periodStart)} to{' '}
+              {formatDisplayDate(periodEnd)}
             </p>
           </div>
 

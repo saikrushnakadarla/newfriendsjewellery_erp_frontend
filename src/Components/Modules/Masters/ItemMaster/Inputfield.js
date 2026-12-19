@@ -2,6 +2,9 @@ import React from "react";
 import Select from "react-select";
 import "./Inputfield.css";
 
+const DATE_MIN = "1000-01-01";
+const DATE_MAX = "9999-12-31";
+
 const InputField = ({
   label,
   type = "text",
@@ -9,11 +12,13 @@ const InputField = ({
   value,
   readOnly,
   onChange,
+  onKeyDown,
   name,
   options = [],
   required = false,
+  min,
   max,
-  autoFocus
+  autoFocus,
 }) => {
   // Custom styles for react-select
   const customStyles = {
@@ -46,28 +51,66 @@ const InputField = ({
     menuPortal: (base) => ({ ...base, zIndex: 9999 }),
   };
 
+  const isDate = type === "date";
+
+  // ---- Date helpers ----------------------------------------------------
+  // Open the native calendar popup
+  const openPicker = (e) => {
+    try {
+      e.target.showPicker?.();
+    } catch (err) {
+      // showPicker can throw if not triggered by a user gesture; safe to ignore
+    }
+  };
+
+  // Block all manual typing in date fields, but allow Tab for navigation
+  const handleDateKeyDown = (e) => {
+    if (e.key === "Tab") return;
+    e.preventDefault();
+    // Let Enter / Space / ArrowDown open the calendar for keyboard users
+    if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+      openPicker(e);
+    }
+    if (typeof onKeyDown === "function") onKeyDown(e);
+  };
+
+  const blockEvent = (e) => e.preventDefault();
+
+  const handleChange = (e) => {
+    if (isDate) {
+      const val = e.target.value;
+      // Safety net: ignore values whose year has more than 4 digits
+      // (format is YYYY-MM-DD; the year is before the first "-")
+      if (val) {
+        const year = val.split("-")[0];
+        if (year.length > 4) return;
+      }
+    }
+    onChange(e);
+  };
+  // ----------------------------------------------------------------------
+
   return (
     <div className="input-field-container">
       <div className="select-container">
         {label && <label className="floating-label">{label}</label>}
         {type === "select" ? (
           <Select
-          name={name}
-          options={options}
-          placeholder={placeholder || "Select"}
-          isDisabled={readOnly}
-          value={value ? options.find((opt) => opt.value === value) : null} // Handle reset
-          onChange={(selectedOption) =>
-            onChange({
-              target: { name, value: selectedOption ? selectedOption.value : "" },
-            })
-          }
-          styles={customStyles}
-          menuPortalTarget={document.body}
-          isClearable
-          autoFocus={autoFocus}
-        />
-        
+            name={name}
+            options={options}
+            placeholder={placeholder || "Select"}
+            isDisabled={readOnly}
+            value={value ? options.find((opt) => opt.value === value) : null} // Handle reset
+            onChange={(selectedOption) =>
+              onChange({
+                target: { name, value: selectedOption ? selectedOption.value : "" },
+              })
+            }
+            styles={customStyles}
+            menuPortalTarget={document.body}
+            isClearable
+            autoFocus={autoFocus}
+          />
         ) : (
           <input
             className="styled-input"
@@ -76,9 +119,17 @@ const InputField = ({
             placeholder={placeholder}
             value={value}
             readOnly={readOnly}
-            onChange={onChange}
+            onChange={handleChange}
             required={required}
-            max={max}
+            // Date-specific restrictions
+            min={isDate ? min || DATE_MIN : min}
+            max={isDate ? max || DATE_MAX : max}
+            onKeyDown={isDate ? handleDateKeyDown : onKeyDown}
+            onPaste={isDate ? blockEvent : undefined}
+            onDrop={isDate ? blockEvent : undefined}
+            onClick={isDate ? openPicker : undefined}
+            onFocus={isDate ? openPicker : undefined}
+            autoComplete={isDate ? "off" : undefined}
             autoFocus={autoFocus}
           />
         )}

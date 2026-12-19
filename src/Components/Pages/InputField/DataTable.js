@@ -1,15 +1,71 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useTable, usePagination, useGlobalFilter, useSortBy, useExpanded } from 'react-table';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import { FaChevronDown, FaChevronUp } from 'react-icons/fa';
 
-// Global Search Filter Component with Date Filter
+/* ---------------- DATE HELPERS (local time, no UTC shift) ---------------- */
+
+const MIN_DATE = '2000-01-01';
+const MAX_DATE = '2100-12-31';
+
+const pad = (n) => String(n).padStart(2, '0');
+
+const toInputDate = (d) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// "YYYY-MM-DD" or ISO string -> local "YYYY-MM-DD" (null if not a date string)
+const toLocalYMD = (value) => {
+  if (typeof value !== 'string') return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  if (/^\d{4}-\d{2}-\d{2}[T ]/.test(value)) {
+    const d = new Date(value);
+    return isNaN(d.getTime()) ? null : toInputDate(d);
+  }
+  return null;
+};
+
+// Block keyboard typing (Tab still works for navigation)
+const blockTyping = (e) => {
+  if (e.key !== 'Tab') e.preventDefault();
+};
+
+// Open the calendar popup when the field is clicked / focused
+const openPicker = (e) => {
+  try {
+    if (typeof e.target.showPicker === 'function') e.target.showPicker();
+  } catch (err) {
+    // showPicker can throw if already open; safe to ignore
+  }
+};
+
+/* ---------------- GLOBAL FILTER ---------------- */
+
 function GlobalFilter({ globalFilter, setGlobalFilter, handleDateFilter, resetFilters }) {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [isFiltered, setIsFiltered] = useState(false);
 
+  // Only accept valid picker values; keep From <= To
+  const handleChange = (name) => (e) => {
+    const { value } = e.target;
+
+    // Empty is allowed (picker "Clear"); out-of-range values are ignored
+    if (value && (value < MIN_DATE || value > MAX_DATE)) return;
+
+    let nextFrom = name === 'from' ? value : fromDate;
+    let nextTo = name === 'to' ? value : toDate;
+
+    if (nextFrom && nextTo && nextFrom > nextTo) {
+      if (name === 'from') nextTo = nextFrom;
+      else nextFrom = nextTo;
+    }
+
+    setFromDate(nextFrom);
+    setToDate(nextTo);
+  };
+
   const applyDateFilter = () => {
+    if (!fromDate && !toDate) return;
     handleDateFilter(fromDate, toDate);
     setIsFiltered(true);
   };
@@ -19,6 +75,17 @@ function GlobalFilter({ globalFilter, setGlobalFilter, handleDateFilter, resetFi
     setToDate('');
     setIsFiltered(false);
     resetFilters();
+  };
+
+  const pickerProps = {
+    type: 'date',
+    onKeyDown: blockTyping,
+    onPaste: (e) => e.preventDefault(),
+    onDrop: (e) => e.preventDefault(),
+    onClick: openPicker,
+    onFocus: openPicker,
+    className: 'form-control form-control-sm',
+    style: { minWidth: '120px', cursor: 'pointer' },
   };
 
   return (
@@ -53,34 +120,44 @@ function GlobalFilter({ globalFilter, setGlobalFilter, handleDateFilter, resetFi
             <div className="col-6 col-md-auto">
               <label className="form-label small mb-1 d-md-none">From Date</label>
               <input
-                type="date"
+                {...pickerProps}
                 value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                className="form-control form-control-sm"
-                style={{ minWidth: '120px' }}
+                onChange={handleChange('from')}
+                min={MIN_DATE}
+                max={toDate || MAX_DATE}
+                title="From date"
               />
             </div>
             <div className="col-6 col-md-auto">
               <label className="form-label small mb-1 d-md-none">To Date</label>
               <input
-                type="date"
+                {...pickerProps}
                 value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-                className="form-control form-control-sm"
-                style={{ minWidth: '120px' }}
+                onChange={handleChange('to')}
+                min={fromDate || MIN_DATE}
+                max={MAX_DATE}
+                title="To date"
               />
             </div>
           </div>
         </div>
 
-        {/* Filter Button */}
-        <div className="col-12 col-md-auto">
-          {!isFiltered ? (
-            <button onClick={applyDateFilter} className="btn btn-primary btn-sm">
-              OK
-            </button>
-          ) : (
-            <button onClick={clearDateFilter} className="btn btn-outline-danger btn-sm" title="Clear date filters">
+        {/* Filter Buttons */}
+        <div className="col-12 col-md-auto d-flex gap-1">
+          <button
+            onClick={applyDateFilter}
+            className="btn btn-primary btn-sm"
+            disabled={!fromDate && !toDate}
+          >
+            OK
+          </button>
+
+          {(fromDate || toDate || isFiltered) && (
+            <button
+              onClick={clearDateFilter}
+              className="btn btn-outline-danger btn-sm"
+              title="Clear date filters"
+            >
               ❌
             </button>
           )}
@@ -90,7 +167,8 @@ function GlobalFilter({ globalFilter, setGlobalFilter, handleDateFilter, resetFi
   );
 }
 
-// Reusable DataTable Component with Expandable Rows
+/* ---------------- DATATABLE ---------------- */
+
 export default function DataTable({
   columns,
   data,
@@ -99,41 +177,28 @@ export default function DataTable({
   expandAll = false
 }) {
   const [expandedRows, setExpandedRows] = useState({});
-  const [filteredData, setFilteredData] = useState(data);
 
-  useEffect(() => {
-    setFilteredData(data);
-  }, [data]);
+  // Applied date range (kept in state so it survives data refreshes)
+  const [dateRange, setDateRange] = useState({ from: '', to: '' });
 
-  const handleDateFilter = (fromDate, toDate) => {
-    if (fromDate || toDate) {
-      const filtered = data.filter((item) => {
-        // Look for any date field in the row data
-        const dateFields = Object.keys(item).filter(key => 
-          typeof item[key] === 'string' && 
-          (item[key].match(/\d{4}-\d{2}-\d{2}/) || new Date(item[key]).toString() !== 'Invalid Date')
-        );
+  const handleDateFilter = (from, to) => setDateRange({ from, to });
+  const resetFilters = () => setDateRange({ from: '', to: '' });
 
-        // Check if any date field matches the filter criteria
-        return dateFields.some(dateField => {
-          const itemDate = new Date(item[dateField]).setHours(0, 0, 0, 0);
-          const from = fromDate ? new Date(fromDate).setHours(0, 0, 0, 0) : null;
-          const to = toDate ? new Date(toDate).setHours(0, 0, 0, 0) : null;
-          
-          return (!from || itemDate >= from) && (!to || itemDate <= to);
-        });
-      });
-      setFilteredData(filtered);
-    } else {
-      setFilteredData(data);
-    }
-  };
+  const filteredData = useMemo(() => {
+    const { from, to } = dateRange;
+    if (!from && !to) return data;
 
-  const resetFilters = () => {
-    setFilteredData(data);
-  };
+    return data.filter((item) =>
+      // Match if any date field in the row falls inside the range
+      Object.values(item).some((value) => {
+        const ymd = toLocalYMD(value);
+        if (!ymd) return false;
+        return (!from || ymd >= from) && (!to || ymd <= to);
+      })
+    );
+  }, [data, dateRange]);
 
-  // Initialize all rows as expanded if expandAll is true
+  // Expand all rows when expandAll is true (also when filtered data changes)
   useEffect(() => {
     if (expandAll && filteredData.length > 0) {
       const initialExpanded = {};
@@ -196,17 +261,6 @@ export default function DataTable({
     }
   }, [initialSearchValue, setGlobalFilter]);
 
-  // Update expanded rows when filtered data changes
-  useEffect(() => {
-    if (expandAll && filteredData.length > 0) {
-      const newExpanded = {};
-      filteredData.forEach((_, index) => {
-        newExpanded[index] = true;
-      });
-      setExpandedRows(newExpanded);
-    }
-  }, [filteredData, expandAll]);
-
   const toggleRowExpanded = (rowIndex) => {
     setExpandedRows(prev => ({
       ...prev,
@@ -217,8 +271,8 @@ export default function DataTable({
   return (
     <div className="dataTable_wrapper container-fluid">
       {/* Global Search Filter with Date Filter */}
-      <GlobalFilter 
-        globalFilter={globalFilter} 
+      <GlobalFilter
+        globalFilter={globalFilter}
         setGlobalFilter={setGlobalFilter}
         handleDateFilter={handleDateFilter}
         resetFilters={resetFilters}
@@ -293,7 +347,7 @@ export default function DataTable({
         <div className="text-center text-md-start">
           Page <strong>{pageIndex + 1}</strong> of <strong>{pageOptions.length}</strong>
         </div>
-        
+
         {/* Pagination Buttons */}
         <div className="d-flex gap-2">
           <button
@@ -311,7 +365,7 @@ export default function DataTable({
             Next
           </button>
         </div>
-        
+
         {/* Page Size Selector */}
         <div className="d-flex align-items-center gap-2">
           <span className="d-none d-sm-inline">Show:</span>
