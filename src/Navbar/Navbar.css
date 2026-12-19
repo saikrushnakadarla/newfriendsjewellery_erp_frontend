@@ -309,6 +309,15 @@
     .navbar-hamburger.open .navbar-bar:nth-child(3) {
       transform: translateY(-7px) rotate(-45deg);
   }
+
+
+  .navbar-submenu {
+  position: static;
+  box-shadow: none;
+  padding: 0 0 0 1rem;
+}
+
+
   }
   
   /* Extra small devices */
@@ -367,3 +376,47 @@
       margin-left: -35px;
     }
   }
+
+
+  /* ---------- Nested submenu (Branch Sales / Branch Purchase) ---------- */
+.navbar-submenu-wrapper {
+  position: relative;
+}
+
+/* Same look/spacing as the normal <a> items so all rows line up */
+.navbar-dropdown-content .navbar-submenu-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+  font-size: 0.9rem;
+  color: #333;
+  cursor: pointer;
+}
+
+.navbar-dropdown-content .navbar-submenu-title:hover,
+.navbar-submenu-wrapper:hover > .navbar-submenu-title {
+  color: #a36e29;
+}
+
+.navbar-submenu-arrow {
+  margin-left: 12px;
+  font-size: 0.8rem;
+}
+
+/* Opens flush against the right edge of the main dropdown,
+   first item level with the parent row */
+.navbar-submenu {
+  position: absolute;
+  top: -0.5rem;              /* cancels the dropdown's top padding */
+  left: calc(100% + 1rem);   /* 1rem = dropdown's right padding → no overlap, no gap */
+  min-width: 160px;
+  padding: 0.5rem 1rem;      /* same as .navbar-dropdown-content */
+  background: #fff;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+  z-index: 1001;
+}
+
+.navbar-submenu a {
+  white-space: nowrap;
+}

@@ -287,48 +287,23 @@ function Navbar() {
                 return visible ? (
                   <div
                     key={item.label}
-                    style={{
-                      position: "relative",
-                    }}
+                    className="navbar-submenu-wrapper"
                     onMouseEnter={() => setOpenSub(item.label)}
                     onMouseLeave={() => setOpenSub(null)}
                   >
-                    <span
-                      style={{
-                        padding: "8px 15px",
-                        display: "block",
-                        cursor: "pointer",
-                        fontSize: "14px",
-                      }}
-                    >
-                      {item.label} ▸
+                    <span className="navbar-submenu-title">
+                      {item.label}
+                      <span className="navbar-submenu-arrow">▸</span>
                     </span>
 
                     {openSub === item.label && (
-                      <div
-                        style={{
-                          position: "absolute",
-                          left: "100%",
-                          top: 0,
-                          background: "#fff",
-                          minWidth: 150,
-                          boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
-                          zIndex: 1000,
-                        }}
-                      >
+                      <div className="navbar-submenu">
                         {item.children.map((c) => (
                           <Link
                             key={c.to}
                             to={c.to}
                             onClick={closeAll}
                             className={isItemActive(c)}
-                            style={{
-                              display: "block",
-                              padding: "8px 15px",
-                              color: "#333",
-                              textDecoration: "none",
-                              whiteSpace: "nowrap",
-                            }}
                           >
                             {c.label}
                           </Link>
