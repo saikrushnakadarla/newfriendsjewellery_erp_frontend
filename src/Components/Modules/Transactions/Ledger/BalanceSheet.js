@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import './BalanceSheet.css';
 import baseURL from '../../../../Url/NodeBaseURL';
@@ -51,17 +51,33 @@ const BalanceSheet = () => {
   };
 
   // Set default date to today
+  // useEffect(() => {
+  //   const today = new Date();
+  //   setAsOnDate(today.toISOString().split('T')[0]);
+  // }, []);
+
+  // // Auto-fetch on mount
+  // useEffect(() => {
+  //   if (asOnDate) {
+  //     fetchBalanceSheet();
+  //   }
+  // }, []); 
+
+    // Set default date to today
   useEffect(() => {
     const today = new Date();
     setAsOnDate(today.toISOString().split('T')[0]);
   }, []);
 
-  // Auto-fetch on mount
+  // Auto-fetch once after date is populated
+  const didAutoFetch = useRef(false);
   useEffect(() => {
-    if (asOnDate) {
+    if (asOnDate && !didAutoFetch.current) {
+      didAutoFetch.current = true;
       fetchBalanceSheet();
     }
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asOnDate]);
 
   // Handle print
   const handlePrint = () => {
@@ -162,12 +178,28 @@ const BalanceSheet = () => {
                     <td className="item-name">Owner's Capital</td>
                     <td className="item-amount text-right">{formatCurrency(balanceSheetData.equity.total)}</td>
                   </tr>
+                  {/* <tr>
+                    <td className="item-name">Add: Net Profit</td>
+                    <td className={`item-amount text-right ${balanceSheetData.equity.net_profit >= 0 ? 'profit-positive' : 'profit-negative'}`}>
+                      {formatCurrency(balanceSheetData.equity.net_profit)}
+                    </td>
+                  </tr> */} 
+
                   <tr>
                     <td className="item-name">Add: Net Profit</td>
                     <td className={`item-amount text-right ${balanceSheetData.equity.net_profit >= 0 ? 'profit-positive' : 'profit-negative'}`}>
                       {formatCurrency(balanceSheetData.equity.net_profit)}
                     </td>
                   </tr>
+                  {balanceSheetData.equity.balancing_plug !== undefined && balanceSheetData.equity.balancing_plug !== 0 && (
+                    <tr>
+                      <td className="item-name">Adjustment (Unposted Purchases)</td>
+                      <td className="item-amount text-right">
+                        {formatCurrency(balanceSheetData.equity.balancing_plug)}
+                      </td>
+                    </tr>
+                  )}
+
                   <tr className="total-row">
                     <td className="total-label"><strong>Total Equity</strong></td>
                     <td className="total-amount text-right"><strong>{formatCurrency(balanceSheetData.equity.total_equity)}</strong></td>
