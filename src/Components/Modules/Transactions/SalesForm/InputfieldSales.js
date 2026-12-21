@@ -159,10 +159,8 @@ const InputField = ({
               placeholder={placeholder || "Select"}
               isDisabled={readOnly}
               autoFocus={autoFocus}
-              value={
-                value && typeof value === "string"
-                  ? options.find((opt) => opt.value === value)
-                  : null
+             value={
+                options.find((opt) => String(opt.value) === String(value ?? "")) || null
               }
               onChange={(selectedOption) =>
                 onChange({

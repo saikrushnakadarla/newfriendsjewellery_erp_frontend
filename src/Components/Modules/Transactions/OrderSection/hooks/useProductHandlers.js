@@ -998,8 +998,15 @@ const handleBarcodeChange = async (code) => {
     }
   };
 
-  const clearImage = () => {
-    setFormData({ imagePreview: null });
+   const clearImage = () => {
+    // Keep all other fields and remove only the image
+    setFormData((prev) => ({
+      ...prev,
+      imagePreview: null,
+      product_image: null,
+    }));
+    setImage(null);
+
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
