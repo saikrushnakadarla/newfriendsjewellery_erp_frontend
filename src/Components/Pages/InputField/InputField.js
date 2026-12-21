@@ -2,6 +2,9 @@ import React, { useEffect, useRef } from "react";
 import Select from "react-select";
 import "./InputField.css";
 
+const DATE_MIN = "1000-01-01";
+const DATE_MAX = "9999-12-31";
+
 const InputField = ({
   label,
   type = "text",
@@ -9,11 +12,13 @@ const InputField = ({
   value,
   readOnly,
   onChange,
+  onKeyDown,
   name,
   options = [],
   required = false,
+  min,
   max,
-  autoFocus ,
+  autoFocus,
   nextRef,
 }) => {
   // Custom styles for react-select
@@ -55,12 +60,48 @@ const InputField = ({
     }
   }, [autoFocus]);
 
+  const isDate = type === "date";
+
+  // ---- Date helpers ----------------------------------------------------
+  // Open the native calendar popup
+  const openPicker = (e) => {
+    try {
+      e.target.showPicker?.();
+    } catch (err) {
+      // showPicker can throw if not triggered by a user gesture; safe to ignore
+    }
+  };
+
+  // Block all manual typing in date fields, but allow Tab for navigation
+  const handleDateKeyDown = (e) => {
+    if (e.key === "Tab") return;
+    e.preventDefault();
+    // Let Enter / Space / ArrowDown open the calendar for keyboard users
+    if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+      openPicker(e);
+    }
+    if (typeof onKeyDown === "function") onKeyDown(e);
+  };
+
+  const blockEvent = (e) => e.preventDefault();
+
   const handleChange = (e) => {
+    if (isDate) {
+      const val = e.target.value;
+      // Safety net: ignore values whose year has more than 4 digits
+      // (format is YYYY-MM-DD; the year is before the first "-")
+      if (val) {
+        const year = val.split("-")[0];
+        if (year.length > 4) return;
+      }
+    }
+
     onChange(e);
     if (nextRef && e.target.value) {
       nextRef.current?.focus();
     }
   };
+  // ----------------------------------------------------------------------
 
   return (
     <div className="input-field-container">
@@ -104,8 +145,17 @@ const InputField = ({
             readOnly={readOnly}
             onChange={handleChange}
             required={required}
-            max={max}
+            // Date-specific restrictions
+            min={isDate ? min || DATE_MIN : min}
+            max={isDate ? max || DATE_MAX : max}
+            onKeyDown={isDate ? handleDateKeyDown : onKeyDown}
+            onPaste={isDate ? blockEvent : undefined}
+            onDrop={isDate ? blockEvent : undefined}
+            onClick={isDate ? openPicker : undefined}
+            onFocus={isDate ? openPicker : undefined}
+            autoComplete={isDate ? "off" : undefined}
             autoFocus={autoFocus}
+            ref={inputRef}
           />
         )}
       </div>

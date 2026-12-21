@@ -3,6 +3,7 @@ import axios from 'axios';
 import baseURL from './../../../../../Url/NodeBaseURL';
 import { useLocation } from "react-router-dom";
 import Webcam from "react-webcam";
+import { safeSetItem, compressImage } from "./imageStorage";
 
 const useProductHandlers = () => {
   const [products, setProducts] = useState([]);
@@ -19,7 +20,6 @@ const useProductHandlers = () => {
     rate_18crt: "",
     rate_16crt: ""
   });
-
 
   // const [formData, setFormData] = useState({
   //   id: '',
@@ -111,7 +111,7 @@ const useProductHandlers = () => {
   const tabId = getTabId();
 
   const getFreshFormData = (mobile) => ({
-    id:'',
+    id: '',
     customer_id: "",
     mobile: mobile,
     account_name: "",
@@ -173,11 +173,10 @@ const useProductHandlers = () => {
     festival_discount: "",
     custom_purity: "",
     manual_price_update: false,
-    order_number:'',
-    receipts_amt:"",
-    bal_after_receipts:"",
+    order_number: '',
+    receipts_amt: "",
+    bal_after_receipts: "",
   });
-
 
   const [formData, setFormData] = useState(() => {
     const savedData = localStorage.getItem(`saleFormData_${tabId}`);
@@ -188,7 +187,7 @@ const useProductHandlers = () => {
   });
 
   useEffect(() => {
-    localStorage.setItem(`saleFormData_${tabId}`, JSON.stringify(formData));
+    safeSetItem(`saleFormData_${tabId}`, JSON.stringify(formData));
   }, [formData, tabId]);
 
   const [uniqueProducts, setUniqueProducts] = useState([]);
@@ -307,7 +306,6 @@ const useProductHandlers = () => {
   const handleChange = (e) => {
     const { name, value } = e.target;
 
-
     if (name === 'total_price') {
       setIsManualTotalPriceChange(true);
     }
@@ -393,7 +391,6 @@ const useProductHandlers = () => {
         }
       }
     }
-
 
     if (name === "product_name") {
       if (value === "") {
@@ -519,12 +516,9 @@ const useProductHandlers = () => {
         imagePreview: null,
         remarks: "",
         sale_status: "Delivered",
-
         piece_taxable_amt: "",
         festival_discount: "",
-
         custom_purity: "",
-
       };
     }
 
@@ -619,7 +613,7 @@ const useProductHandlers = () => {
       updatedFormData.disscount_percentage = "";
       updatedFormData.disscount = "";
       updatedFormData.rate = "";
-      updatedFormData.custom_purity = ""
+      updatedFormData.custom_purity = "";
     }
 
     setFormData(updatedFormData);
@@ -681,12 +675,9 @@ const useProductHandlers = () => {
         qty: "", // Rese
         remarks: "",
         sale_status: "Delivered",
-
         piece_taxable_amt: "",
         festival_discount: "",
-
         custom_purity: "",
-
       }));
 
       setFilteredMetalTypes(metalTypes);
@@ -1142,9 +1133,6 @@ const useProductHandlers = () => {
             rateValue = rates.silver_rate || "";
           }
 
-
-
-
           setFormData((prevData) => ({
             ...prevData,
             code: tag.PCode_BarCode || "", // Retain the barcode
@@ -1242,35 +1230,36 @@ const useProductHandlers = () => {
   // };
 
   // This function handles the file input change event for the gallery selection.
-
   const handleImageChange = (e) => {
     const file = e.target.files[0];
     if (file) {
       const reader = new FileReader();
-      reader.onloadend = () => {
-        setFormData((prev) => ({ ...prev, imagePreview: reader.result }));
+      reader.onloadend = async () => {
+        const image = await compressImage(reader.result);
+        setFormData((prev) => ({ ...prev, imagePreview: image }));
       };
       reader.readAsDataURL(file);
+      e.target.value = ""; // lets the same file be selected again
       setShowOptions(false); // Hide options after selection
     }
   };
 
   const clearImage = () => {
-    setFormData({ imagePreview: null });
+    // Remove only the image, keep the other fields
+    setFormData((prev) => ({ ...prev, imagePreview: null }));
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
   };
 
-  const captureImage = () => {
+  const captureImage = async () => {
     if (webcamRef.current) {
-      const imageSrc = webcamRef.current.getScreenshot();
+      const imageSrc = await compressImage(webcamRef.current.getScreenshot());
       setFormData((prev) => ({ ...prev, imagePreview: imageSrc }));
       setShowWebcam(false);
       setShowOptions(false); // Hide options after capturing
     }
   };
-
 
   return {
     formData,
@@ -1311,7 +1300,6 @@ const useProductHandlers = () => {
     isTotalPriceCleared,
     setIsTotalPriceCleared
   };
-
 };
 
 export default useProductHandlers;

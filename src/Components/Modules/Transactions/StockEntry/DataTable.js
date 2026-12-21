@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useState, useMemo } from "react";
 import {
   useTable,
   usePagination,
@@ -7,7 +7,41 @@ import {
   useExpanded,
 } from "react-table";
 import "bootstrap/dist/css/bootstrap.min.css";
-import { FaChevronDown, FaChevronUp } from "react-icons/fa";
+
+/* ---------------- DATE HELPERS (local time, no UTC shift) ---------------- */
+
+const MIN_DATE = "2000-01-01";
+const MAX_DATE = "2100-12-31";
+
+const pad = (n) => String(n).padStart(2, "0");
+
+const toInputDate = (d) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// Any date value (plain "YYYY-MM-DD", ISO string, Date) -> local "YYYY-MM-DD"
+const toLocalYMD = (value) => {
+  if (!value) return null;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return value;
+  }
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return null;
+  return toInputDate(d);
+};
+
+// Block keyboard typing (Tab still works for navigation)
+const blockTyping = (e) => {
+  if (e.key !== "Tab") e.preventDefault();
+};
+
+// Open the calendar popup when the field is clicked / focused
+const openPicker = (e) => {
+  try {
+    if (typeof e.target.showPicker === "function") e.target.showPicker();
+  } catch (err) {
+    // showPicker can throw if already open; safe to ignore
+  }
+};
 
 /* ---------------- GLOBAL FILTER ---------------- */
 
@@ -21,7 +55,27 @@ function GlobalFilter({
   const [toDate, setToDate] = useState("");
   const [isFiltered, setIsFiltered] = useState(false);
 
+  // Only accept valid picker values; keep From <= To
+  const handleChange = (name) => (e) => {
+    const { value } = e.target;
+
+    // Empty is allowed (picker "Clear"); out-of-range values are ignored
+    if (value && (value < MIN_DATE || value > MAX_DATE)) return;
+
+    let nextFrom = name === "from" ? value : fromDate;
+    let nextTo = name === "to" ? value : toDate;
+
+    if (nextFrom && nextTo && nextFrom > nextTo) {
+      if (name === "from") nextTo = nextFrom;
+      else nextFrom = nextTo;
+    }
+
+    setFromDate(nextFrom);
+    setToDate(nextTo);
+  };
+
   const applyDateFilter = () => {
+    if (!fromDate && !toDate) return;
     handleDateFilter(fromDate, toDate);
     setIsFiltered(true);
   };
@@ -31,6 +85,17 @@ function GlobalFilter({
     setToDate("");
     setIsFiltered(false);
     resetFilters();
+  };
+
+  const pickerProps = {
+    type: "date",
+    onKeyDown: blockTyping,
+    onPaste: (e) => e.preventDefault(),
+    onDrop: (e) => e.preventDefault(),
+    onClick: openPicker,
+    onFocus: openPicker,
+    className: "form-control form-control-sm",
+    style: { cursor: "pointer" },
   };
 
   return (
@@ -58,34 +123,40 @@ function GlobalFilter({
 
         <div className="col-md-auto">
           <input
-            type="date"
+            {...pickerProps}
             value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-            className="form-control form-control-sm"
+            onChange={handleChange("from")}
+            min={MIN_DATE}
+            max={toDate || MAX_DATE}
+            title="From date"
           />
         </div>
 
         <div className="col-md-auto">
           <input
-            type="date"
+            {...pickerProps}
             value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
-            className="form-control form-control-sm"
+            onChange={handleChange("to")}
+            min={fromDate || MIN_DATE}
+            max={MAX_DATE}
+            title="To date"
           />
         </div>
 
-        <div className="col-md-auto">
-          {!isFiltered ? (
-            <button
-              onClick={applyDateFilter}
-              className="btn btn-primary btn-sm"
-            >
-              OK
-            </button>
-          ) : (
+        <div className="col-md-auto d-flex gap-1">
+          <button
+            onClick={applyDateFilter}
+            className="btn btn-primary btn-sm"
+            disabled={!fromDate && !toDate}
+          >
+            OK
+          </button>
+
+          {(fromDate || toDate || isFiltered) && (
             <button
               onClick={clearDateFilter}
               className="btn btn-outline-danger btn-sm"
+              title="Clear dates"
             >
               ❌
             </button>
@@ -105,25 +176,22 @@ export default function DataTable({
   renderRowSubComponent,
   expandAll = false,
 }) {
-  const [expandedRows, setExpandedRows] = useState({});
-  const [filteredData, setFilteredData] = useState(data);
+  // Applied date range (kept in state so it survives data refreshes)
+  const [dateRange, setDateRange] = useState({ from: "", to: "" });
 
-  useEffect(() => setFilteredData(data), [data]);
+  const handleDateFilter = (from, to) => setDateRange({ from, to });
+  const resetFilters = () => setDateRange({ from: "", to: "" });
 
-  const handleDateFilter = (fromDate, toDate) => {
-    if (!fromDate && !toDate) return setFilteredData(data);
+  const filteredData = useMemo(() => {
+    const { from, to } = dateRange;
+    if (!from && !to) return data;
 
-    const filtered = data.filter((item) => {
-      const date = new Date(item.date);
-      const from = fromDate ? new Date(fromDate) : null;
-      const to = toDate ? new Date(toDate) : null;
-      return (!from || date >= from) && (!to || date <= to);
+    return data.filter((item) => {
+      const ymd = toLocalYMD(item.date);
+      if (!ymd) return false;
+      return (!from || ymd >= from) && (!to || ymd <= to);
     });
-
-    setFilteredData(filtered);
-  };
-
-  const resetFilters = () => setFilteredData(data);
+  }, [data, dateRange]);
 
   const filterAllColumns = (rows, id, filterValue) => {
     if (!filterValue) return rows;
@@ -222,7 +290,7 @@ export default function DataTable({
             })}
           </tbody>
 
-          {/* ⭐ TOTAL ROW (ONLY ADDITION) */}
+          {/* ⭐ TOTAL ROW */}
           <tfoot className="dataTable_cell">
             <tr className="fw-bold">
               <td colSpan={6} className="text-end">
@@ -231,7 +299,7 @@ export default function DataTable({
               <td>{totals.gross.toFixed(3)}</td>
               <td></td>
               <td>{totals.net.toFixed(3)}</td>
-              <td colSpan={columns.length - 9}></td>
+              <td colSpan={Math.max(0, columns.length - 9)}></td>
             </tr>
           </tfoot>
         </table>

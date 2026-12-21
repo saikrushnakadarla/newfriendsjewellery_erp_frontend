@@ -251,7 +251,7 @@ const RepairForm = () => {
       const tabId = getTabId();
     
       const handleClose = () => {
-        navigate(`/sales?tabId=${tabId}`);
+        navigate("/paymentstable");
       };
     
 
@@ -386,7 +386,7 @@ const handleSubmit = async (e) => {
 
 
     const handleBack = () => {
-        navigate("/purchasetable");
+        navigate("/paymentstable");
     };
 
     return (

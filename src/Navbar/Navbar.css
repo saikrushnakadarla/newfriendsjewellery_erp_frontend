@@ -377,10 +377,13 @@
     }
   }
 
-
-  /* ---------- Nested submenu (Branch Sales / Branch Purchase) ---------- */
+/* ---------- Nested submenu (Branch Sales / Branch Purchase) ---------- */
 .navbar-submenu-wrapper {
   position: relative;
+  /* Extend the wrapper's hover area across the dropdown's right padding,
+     so the cursor never leaves the wrapper while moving to the submenu */
+  margin-right: -1rem;
+  padding-right: 1rem;
 }
 
 /* Same look/spacing as the normal <a> items so all rows line up */
@@ -404,14 +407,13 @@
   font-size: 0.8rem;
 }
 
-/* Opens flush against the right edge of the main dropdown,
-   first item level with the parent row */
+/* Submenu starts exactly at the wrapper's right edge (no gap) */
 .navbar-submenu {
   position: absolute;
-  top: -0.5rem;              /* cancels the dropdown's top padding */
-  left: calc(100% + 1rem);   /* 1rem = dropdown's right padding → no overlap, no gap */
+  top: -0.5rem;          /* aligns first item with the parent row */
+  left: 100%;            /* touches the wrapper, so hover is never lost */
   min-width: 160px;
-  padding: 0.5rem 1rem;      /* same as .navbar-dropdown-content */
+  padding: 0.5rem 1rem;
   background: #fff;
   box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
   z-index: 1001;
