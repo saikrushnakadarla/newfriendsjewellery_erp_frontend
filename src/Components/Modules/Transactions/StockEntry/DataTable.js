@@ -8,6 +8,11 @@ import {
 } from "react-table";
 import "bootstrap/dist/css/bootstrap.min.css";
 
+/* ---------------- PAGE SIZE OPTIONS ---------------- */
+
+const PAGE_SIZES = [5, 10, 20, 50, 100, 200, 300, 400, 500];
+const SHOW_ALL = 1000000; // used for "More than 500" (shows every record)
+
 /* ---------------- DATE HELPERS (local time, no UTC shift) ---------------- */
 
 const MIN_DATE = "2000-01-01";
@@ -50,6 +55,7 @@ function GlobalFilter({
   setGlobalFilter,
   handleDateFilter,
   resetFilters,
+  summary,
 }) {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -162,6 +168,19 @@ function GlobalFilter({
             </button>
           )}
         </div>
+
+        {/* TOTALS OF ALL SEARCHED RECORDS (all pages) */}
+        <div className="col-md-auto d-flex flex-wrap gap-3 align-items-center py-1">
+          <span>
+            Total Qty: <b>{summary.qty}</b>
+          </span>
+          <span>
+            Total Gross Wt: <b>{summary.gross.toFixed(3)}</b>
+          </span>
+          <span>
+            Total Net Wt: <b>{summary.net.toFixed(3)}</b>
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -207,6 +226,7 @@ export default function DataTable({
     getTableProps,
     getTableBodyProps,
     headerGroups,
+    rows,
     page,
     prepareRow,
     pageOptions,
@@ -244,6 +264,19 @@ export default function DataTable({
     );
   }, [page]);
 
+  /* SUMMARY (ALL SEARCH + DATE FILTERED RECORDS) */
+  const summary = useMemo(() => {
+    return rows.reduce(
+      (acc, row) => {
+        acc.qty += 1;
+        acc.gross += Number(row.original.Gross_Weight || 0);
+        acc.net += Number(row.original.TotalWeight_AW || 0);
+        return acc;
+      },
+      { qty: 0, gross: 0, net: 0 },
+    );
+  }, [rows]);
+
   return (
     <div className="container-fluid">
       <GlobalFilter
@@ -251,6 +284,7 @@ export default function DataTable({
         setGlobalFilter={setGlobalFilter}
         handleDateFilter={handleDateFilter}
         resetFilters={resetFilters}
+        summary={summary}
       />
 
       <div className="table-responsive">
@@ -297,9 +331,8 @@ export default function DataTable({
                 TOTAL
               </td>
               <td>{totals.gross.toFixed(3)}</td>
-              <td></td>
               <td>{totals.net.toFixed(3)}</td>
-              <td colSpan={Math.max(0, columns.length - 9)}></td>
+              <td colSpan={Math.max(0, columns.length - 8)}></td>
             </tr>
           </tfoot>
         </table>
@@ -332,13 +365,14 @@ export default function DataTable({
           className="form-select form-select-sm"
           value={pageSize}
           onChange={(e) => setPageSize(Number(e.target.value))}
-          style={{ width: 80 }}
+          style={{ width: 150 }}
         >
-          {[5, 10, 20].map((size) => (
+          {PAGE_SIZES.map((size) => (
             <option key={size} value={size}>
               {size}
             </option>
           ))}
+          <option value={SHOW_ALL}>More than 500</option>
         </select>
       </div>
     </div>

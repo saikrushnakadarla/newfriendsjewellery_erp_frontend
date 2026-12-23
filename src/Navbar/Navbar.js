@@ -6,7 +6,7 @@ import {
   faChevronUp,
 } from "@fortawesome/free-solid-svg-icons";
 import { FaSignOutAlt } from "react-icons/fa";
-import logo from "../Components/Pages/Images/newfriends_logo.jpg";
+import logo from "../Components/Pages/Images/friends_logo.png";
 import "./Navbar.css";
 import { AuthContext } from "../Components/Pages/Login/Context";
 import Swal from "sweetalert2";
