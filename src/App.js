@@ -79,6 +79,7 @@ import ProfitAndLoss from "./Components/Modules/Transactions/Ledger/ProfitAndLos
 import BalanceSheet from "./Components/Modules/Transactions/Ledger/BalanceSheet";
 import TrialBalance from "./Components/Modules/Transactions/Ledger/TrialBalance";
 import Categorybyweight from "./Components/Modules/Reports/Categorybyweight/Categorybyweight";
+import Categorybyitem from "./Components/Modules/Reports/CategorybyItem/CategorybyItem"; // adjust to your folder
 import Permission from "./Components/Permission"
 import RolePermissions from "./Components/RolePermissions/RolePermissions";
 import StockTransfer from './Components/Modules/Transactions/StockEntry/StockTransfer';
@@ -206,6 +207,7 @@ function App() {
           <Route path="/ledger" element={<Ledger />} /> 
 
           <Route path="/weightcategory" element={<Categorybyweight />} />
+          <Route path="/categorybyitem" element={<Categorybyitem />} />
           <Route path="/permission" element={<Permission />} />
           <Route path="/role-permissions" element={<RolePermissions />}/>
 

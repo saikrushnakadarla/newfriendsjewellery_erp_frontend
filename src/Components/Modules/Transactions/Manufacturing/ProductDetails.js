@@ -1,703 +1,267 @@
-import React, { useEffect, useState } from 'react';
-import { Col, Row, Button, Dropdown, DropdownButton } from 'react-bootstrap';
-import InputField from './../../Transactions/SalesForm/InputfieldSales';
-import axios from 'axios';
-import baseURL from "../../../../Url/NodeBaseURL";
+import React, { useEffect } from "react";
+import { Col, Row, Button, Dropdown, DropdownButton } from "react-bootstrap";
+import InputField from "./../../Transactions/SalesForm/InputfieldSales";
 import { FaTrash, FaCamera, FaUpload } from "react-icons/fa";
 import Webcam from "react-webcam";
 
+// Worker totals: Net Wt = Gross - Stone, Charges = rate x net weight (or x qty)
+export const calcWorkerCharges = (f) => {
+  const gross = parseFloat(f.gross_weight) || 0;
+  const stone = parseFloat(f.stone_weight) || 0;
+  const net = Math.max(0, gross - stone);
+  const mcOn = f.mc_on === "Per Piece" ? "Per Piece" : "Per Gram";
+  const rate = parseFloat(f.mc_per_gram) || 0;
+  const qty = parseFloat(f.qty) || 1;
+  const total = mcOn === "Per Gram" ? rate * net : rate * qty;
+  return { net: net.toFixed(3), mcOn, total: total.toFixed(2) };
+};
+
 const ProductDetails = ({
-  handleAdd,
-  handleUpdate,
-  isEditing,
-  formData,
-  data,
-  handleChange,
-  handleImageChange,
-  fileInputRef,
-  clearImage,
-  captureImage,
-  setShowWebcam,
-  showWebcam,
-  webcamRef,
-  setShowOptions,
-  showOptions,
-  handleBarcodeChange,
-  handleProductNameChange,
-  handleMetalTypeChange,
-  handleDesignNameChange,
-  products,
-  filteredDesignOptions,
-  filteredPurityOptions,
-  filteredMetalTypes,
-  categoryOptions,
-  subcategoryOptions,
-  designOptions,
-  uniqueProducts,
-  purityOptions,
-  metaltypeOptions,
-  isBarcodeSelected,
-  isQtyEditable
+  handleAdd, handleUpdate, isEditing, formData, data, handleChange,
+  handleImageChange, fileInputRef, clearImage, captureImage, setShowWebcam,
+  showWebcam, webcamRef, setShowOptions, showOptions, handleBarcodeChange,
+  products, categoryOptions, subcategoryOptions, designOptions, purityOptions,
+  metaltypeOptions, isQtyEditable, isManufacturing = false,
 }) => {
-
-
   const isByFixed = formData.pricing === "By fixed";
 
   const defaultBarcode = formData.category
-    ? products.find((product) => product.product_name === formData.category)?.rbarcode || ""
+    ? products.find((p) => p.product_name === formData.category)?.rbarcode || ""
     : "";
 
-  // Generate options list for barcode selection
   const barcodeOptions = [
     ...products
-      .filter((product) => (formData.category ? product.product_name === formData.category : true))
-      .map((product) => ({
-        value: product.rbarcode,
-        label: product.rbarcode,
-      })),
+      .filter((p) => (formData.category ? p.product_name === formData.category : true))
+      .map((p) => ({ value: p.rbarcode, label: p.rbarcode })),
     ...data
-      .filter((tag) => (formData.category ? tag.category === formData.category : true))
-      .map((tag) => ({
-        value: tag.PCode_BarCode,
-        label: tag.PCode_BarCode,
-      })),
+      .filter((t) => (formData.category ? t.category === formData.category : true))
+      .map((t) => ({ value: t.PCode_BarCode, label: t.PCode_BarCode })),
   ];
 
-  // Ensure default barcode is included in options
-  if (defaultBarcode && !barcodeOptions.some((option) => option.value === defaultBarcode)) {
+  if (defaultBarcode && !barcodeOptions.some((o) => o.value === defaultBarcode)) {
     barcodeOptions.unshift({ value: defaultBarcode, label: defaultBarcode });
   }
 
-  // Set default barcode only if formData.code is empty
   useEffect(() => {
     if (!formData.code && defaultBarcode) {
       handleBarcodeChange(defaultBarcode);
     }
-  }, [formData.category, defaultBarcode]); 
+  }, [formData.category, defaultBarcode]);
 
+  const field = (md, label, name, extra = {}) => (
+    <Col xs={12} md={md}>
+      <InputField
+        label={label}
+        name={name}
+        value={formData[name] || ""}
+        onChange={handleChange}
+        {...extra}
+      />
+    </Col>
+  );
+
+  const addButton = (
+    <Col xs={12} md={1}>
+      <Button
+        onClick={isEditing ? handleUpdate : handleAdd}
+        style={{
+          backgroundColor: "#a36e29", borderColor: "#a36e29", padding: "4px 7px",
+          marginTop: "3px", marginLeft: "-1px", fontSize: "13px",
+        }}
+      >
+        {isEditing ? "Update" : "Add"}
+      </Button>
+    </Col>
+  );
+
+  const barcodeField = (md, label) => (
+    <Col xs={12} md={md}>
+      <InputField
+        label={label}
+        name="code"
+        type="select"
+        value={formData.code || defaultBarcode}
+        onChange={(e) => handleBarcodeChange(e.target.value)}
+        options={barcodeOptions}
+        autoFocus
+      />
+    </Col>
+  );
+
+  const imagePicker = (
+    <Col xs={12} md={2}>
+      <DropdownButton
+        id="dropdown-basic-button"
+        title="Choose / Capture Image"
+        variant="primary"
+        size="sm"
+        onClick={() => setShowOptions(!showOptions)}
+      >
+        {showOptions && (
+          <>
+            <Dropdown.Item onClick={() => fileInputRef.current && fileInputRef.current.click()}>
+              <FaUpload /> Choose Image
+            </Dropdown.Item>
+            <Dropdown.Item onClick={() => setShowWebcam(true)}>
+              <FaCamera /> Capture Image
+            </Dropdown.Item>
+          </>
+        )}
+      </DropdownButton>
+
+      <input
+        type="file"
+        name="image"
+        accept="image/*"
+        ref={fileInputRef}
+        style={{ display: "none" }}
+        onChange={handleImageChange}
+      />
+
+      {showWebcam && (
+        <div>
+          <Webcam audio={false} ref={webcamRef} screenshotFormat="image/jpeg" width={150} height={150} />
+          <Button variant="success" size="sm" onClick={captureImage} style={{ marginRight: "5px" }}>
+            Capture
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setShowWebcam(false)}>
+            Cancel
+          </Button>
+        </div>
+      )}
+
+      {formData.imagePreview && (
+        <div style={{ position: "relative", display: "inline-block", marginTop: "10px" }}>
+          <img
+            src={formData.imagePreview}
+            alt="Selected"
+            style={{ width: "100px", height: "100px", borderRadius: "8px" }}
+          />
+          <button
+            type="button"
+            onClick={clearImage}
+            style={{
+              position: "absolute", top: "5px", right: "5px", background: "transparent",
+              border: "none", color: "red", fontSize: "16px", cursor: "pointer", zIndex: 10,
+            }}
+          >
+            <FaTrash />
+          </button>
+        </div>
+      )}
+    </Col>
+  );
+
+  const withCurrent = (list, current) => [
+    ...list.map((x) => ({ value: x, label: x })),
+    ...(current && !list.includes(current) ? [{ value: current, label: current }] : []),
+  ];
+
+  // ---------------- Manufacturing layout ----------------
+  if (isManufacturing) {
+    const calc = calcWorkerCharges(formData);
+
+    return (
+      <Col>
+        <h6 className="mb-2">Material Given to Worker</h6>
+        <Row>
+          {field(2, "Category", "category", { type: "select", options: categoryOptions })}
+          {barcodeField(2, "Barcode")}
+          {field(2, "Item Name", "product_name", {
+            type: "select", options: subcategoryOptions, allowCustomInput: true,
+          })}
+          {field(2, "Purity", "purity", { type: "select", options: purityOptions })}
+          {field(2, "Gross Wt (Given)", "gross_weight")}
+          {field(1, "Stone Wt", "stone_weight")}
+          {field(1, "Net Wt", "weight_bw", { value: calc.net, readOnly: true })}
+        </Row>
+
+        <h6 className="mb-2 mt-2">Item Details</h6>
+        <Row>
+          {field(2, "Item Name", "item_name")}
+          {field(2, "Design Name", "design_name", { type: "select", options: designOptions })}
+          {field(2, "Estimated Wt", "estimated_weight")}
+          {field(1, "Qty", "qty")}
+          {field(1, "Size", "size")}
+          {field(2, "Delivery Date", "delivery_date", { type: "date" })}
+          {field(2, "Remarks", "remarks")}
+        </Row>
+
+        <h6 className="mb-2 mt-2">Worker Charges</h6>
+        <Row>
+          {field(2, "Charges On", "mc_on", {
+            type: "select",
+            value: calc.mcOn,
+            options: withCurrent(["Per Gram", "Per Piece"]),
+          })}
+          {field(2, calc.mcOn === "Per Gram" ? "Rate / Gram" : "Rate / Piece", "mc_per_gram")}
+          {field(2, "Total Charges", "total_price", { value: calc.total, readOnly: true })}
+          {imagePicker}
+          {addButton}
+        </Row>
+      </Col>
+    );
+  }
+
+  // ---------------- Orders layout (same as before) ----------------
   return (
     <Col>
       <Row>
-        <Col xs={12} md={2}>
-          <InputField
-            label="Category"
-            name="category"
-            value={formData.category || ""}
-            type="select"
-            onChange={handleChange}
-            options={categoryOptions}
-          />
-        </Col>
-        <Col xs={12} md={2}>
-          <InputField
-            label="BarCode/Rbarcode"
-            name="code"
-            value={formData.code || defaultBarcode} // Default barcode when formData.code is empty
-            onChange={(e) => handleBarcodeChange(e.target.value)}
-            type="select"
-            options={barcodeOptions}
-            autoFocus
-          />
-        </Col>
-        <Col xs={12} md={2}>
-          <InputField
-            label="Metal Type"
-            name="metal_type"
-            value={formData.metal_type || ""}
-            onChange={handleChange}
-            type="select"
-            options={metaltypeOptions}
-          />
-        </Col>
-        <Col xs={12} md={2}>
-          <InputField
-            label="Sub Category"
-            name="product_name"
-            value={formData.product_name || ""}
-            onChange={handleChange}
-            type="select"
-            options={subcategoryOptions}
-          />
-        </Col>
-        <Col xs={12} md={2}>
-          <InputField
-            label="Product Design Name"
-            name="design_name"
-            value={formData.design_name}
-            onChange={handleChange}
-            type="select"
-            options={designOptions}
-          />
-        </Col>
+        {field(2, "Category", "category", { type: "select", options: categoryOptions })}
+        {barcodeField(2, "BarCode/Rbarcode")}
+        {field(2, "Metal Type", "metal_type", { type: "select", options: metaltypeOptions })}
+        {field(2, "Sub Category", "product_name", { type: "select", options: subcategoryOptions })}
+        {field(2, "Product Design Name", "design_name", { type: "select", options: designOptions })}
+        {field(2, "Pricing", "pricing", {
+          type: "select",
+          options: withCurrent(["By Weight", "By fixed"], formData.pricing),
+        })}
 
-        <Col xs={12} md={2}>
-          <InputField
-            label="Pricing"
-            name="pricing"
-            type="select"
-            value={formData.pricing || ""} // Default to "Gross Weight"
-            onChange={handleChange}
-            options={[
-              { value: "By Weight", label: "By Weight" },
-              { value: "By fixed", label: "By fixed" },
-              ...(formData.pricing &&
-                !["By Weight", "By fixed"].includes(formData.pricing)
-                ? [{ value: formData.pricing, label: formData.pricing }]
-                : []),
-            ]}
-          />
-        </Col>
-
-        {/* Render different fields based on Pricing selection */}
         {isByFixed ? (
-          // If Pricing is "By fixed", show only these fields:
           <>
-            <Col xs={12} md={1}>
-              <InputField
-                label="Piece Cost"
-                name="pieace_cost"
-                value={formData.pieace_cost}
-                onChange={handleChange}
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField
-                label="Amount"
-                name="rate_amt"
-                value={formData.rate_amt || "0.00"} // Default to "0.00" if undefined
-                onChange={handleChange} // Trigger recalculation of Total MC
-                readOnly={false} // Ensure it's editable
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField
-                label="Qty"
-                name="qty"
-                value={formData.qty}
-                onChange={handleChange}
-                readOnly={!isQtyEditable}
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField label="Tax%"
-                name="tax_percent"
-                value={formData.tax_percent}
-                onChange={handleChange}
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField
-                label="Tax Amt"
-                name="tax_amt"
-                value={formData.tax_amt || "0.00"} // Default to "0.00" if undefined
-                onChange={handleChange} // Optional, since it's auto-calculated
-                readOnly
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField
-                label="Total Price"
-                name="total_price"
-                value={formData.total_price || "0.00"} // Default to "0.00" if undefined
-                onChange={handleChange} // Optional, since it's auto-calculated
-                readOnly
-              />
-            </Col>
-            <Col xs={12} md={2}>
-              <InputField
-                label="Remarks"
-                name="remarks"
-                value={formData.remarks}
-                onChange={handleChange}
-              />
-            </Col>
-            {/* <Col xs={12} md={2}>
-              <InputField
-                label="Upload Image"
-                name="image"
-                type="file"
-                onChange={handleImageChange}
-                accept="image/*"
-                ref={fileInputRef} // Attach ref to input field
-              />
-              {formData.imagePreview && (
-                <div style={{ position: "relative", display: "inline-block" }}>
-                  <img
-                    src={formData.imagePreview}
-                    alt="Selected"
-                    style={{
-                      width: "100px",
-                      height: "100px",
-                      marginTop: "10px",
-                      borderRadius: "8px", // Optional: add rounded corners to the image
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={clearImage}
-                    style={{
-                      position: "absolute",
-                      top: "5px",
-                      right: "5px",
-                      background: "transparent",
-                      border: "none",
-                      color: "red",
-                      fontSize: "16px",
-                      cursor: "pointer",
-                      zIndex: 10,
-                    }}
-                  >
-                    <FaTrash />
-                  </button>
-                </div>
-              )}
-            </Col> */}
-            <Col xs={12} md={2}>
-              <DropdownButton
-                id="dropdown-basic-button"
-                title="Choose / Capture Image"
-                variant="primary"
-                size="sm"
-                onClick={() => setShowOptions(!showOptions)}
-              >
-                {showOptions && (
-                  <>
-                    <Dropdown.Item
-                      onClick={() => fileInputRef.current && fileInputRef.current.click()}
-                    >
-                      <FaUpload /> Choose Image
-                    </Dropdown.Item>
-                    <Dropdown.Item onClick={() => setShowWebcam(true)}>
-                      <FaCamera /> Capture Image
-                    </Dropdown.Item>
-                  </>
-                )}
-              </DropdownButton>
-
-              {/* Hidden File Input */}
-              <input
-                type="file"
-                name="image"
-                accept="image/*"
-                ref={fileInputRef}
-                style={{ display: "none" }}
-                onChange={handleImageChange}
-              />
-
-              {/* Webcam Section */}
-              {showWebcam && (
-                <div>
-                  <Webcam
-                    audio={false}
-                    ref={webcamRef}
-                    screenshotFormat="image/jpeg"
-                    width={150}
-                    height={150}
-                  />
-                  <Button variant="success" size="sm" onClick={captureImage} style={{ marginRight: "5px" }}>
-                    Capture
-                  </Button>
-                  <Button variant="secondary" size="sm" onClick={() => setShowWebcam(false)}>
-                    Cancel
-                  </Button>
-                </div>
-              )}
-              {/* Image Preview */}
-              {formData.imagePreview && (
-                <div style={{ position: "relative", display: "inline-block", marginTop: "10px" }}>
-                  <img
-                    src={formData.imagePreview}
-                    alt="Selected"
-                    style={{
-                      width: "100px",
-                      height: "100px",
-                      borderRadius: "8px",
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={clearImage}
-                    style={{
-                      position: "absolute",
-                      top: "5px",
-                      right: "5px",
-                      background: "transparent",
-                      border: "none",
-                      color: "red",
-                      fontSize: "16px",
-                      cursor: "pointer",
-                      zIndex: 10,
-                    }}
-                  >
-                    <FaTrash />
-                  </button>
-                </div>
-              )}
-            </Col>
+            {field(1, "Piece Cost", "pieace_cost")}
+            {field(1, "Amount", "rate_amt", { value: formData.rate_amt || "0.00" })}
+            {field(1, "Qty", "qty", { readOnly: !isQtyEditable })}
+            {field(1, "Tax%", "tax_percent")}
+            {field(1, "Tax Amt", "tax_amt", { value: formData.tax_amt || "0.00", readOnly: true })}
+            {field(1, "Total Price", "total_price", { value: formData.total_price || "0.00", readOnly: true })}
+            {field(2, "Remarks", "remarks")}
+            {imagePicker}
           </>
         ) : (
-          // Otherwise (if Pricing is not "By fixed"), show all fields:
           <>
-            <Col xs={12} md={2}>
-              <InputField
-                label="Purity"
-                name="purity"
-                value={formData.purity || ""}
-                onChange={handleChange}
-                type="select"
-                options={purityOptions}
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField
-                label="Gross Wt"
-                name="gross_weight"
-                value={formData.gross_weight || ""}
-                onChange={handleChange}
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField
-                label="Stone Wt"
-                name="stone_weight"
-                value={formData.stone_weight || ""}
-                onChange={handleChange}
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField
-                label="St Price"
-                name="stone_price"
-                value={formData.stone_price || ""}
-                onChange={handleChange}
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField
-                label="Weight BW"
-                name="weight_bw"
-                value={formData.weight_bw || ""}
-                onChange={handleChange}
-                readOnly
-              />
-            </Col>
-
-            <Col xs={12} md={2}>
-              <InputField
-                label="Wastage On"
-                name="va_on"
-                type="select"
-                value={formData.va_on || ""} // Default to "Gross Weight"
-                onChange={handleChange}
-                options={[
-                  { value: "Gross Weight", label: "Gross Weight" },
-                  { value: "Weight BW", label: "Weight BW" },
-                  ...(formData.va_on &&
-                    !["Gross Weight", "Weight BW"].includes(formData.va_on)
-                    ? [{ value: formData.va_on, label: formData.va_on }]
-                    : []),
-                ]}
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField
-                label="Wastage%"
-                name="va_percent"
-                value={formData.va_percent || "0"}
-                onChange={handleChange}
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField
-                label="W.Wt"
-                name="wastage_weight"
-                value={formData.wastage_weight || "0.00"}
-                onChange={handleChange}
-                readOnly
-              />
-            </Col>
-            <Col xs={12} md={2}>
-              <InputField
-                label="Total Weight AW"
-                name="total_weight_av"
-                value={formData.total_weight_av || ""}
-                onChange={handleChange}
-                readOnly
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField
-                label="Size"
-                name="size"
-                value={formData.size}
-                onChange={handleChange}
-              />
-            </Col>
-
-            <Col xs={12} md={1}>
-              <InputField
-                label="Rate"
-                name="rate"
-                value={formData.rate}
-                onChange={handleChange}
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField
-                label="Amount"
-                name="rate_amt"
-                value={formData.rate_amt || "0.00"} // Default to "0.00" if undefined
-                onChange={handleChange} // Trigger recalculation of Total MC
-                readOnly={false} // Ensure it's editable
-              />
-            </Col>
-            <Col xs={12} md={2}>
-              <InputField
-                label="MC On"
-                name="mc_on"
-                type="select"
-                value={formData.mc_on || ""}
-                onChange={handleChange}
-                options={[
-                  { value: "MC / Gram", label: "MC / Gram" },
-                  { value: "MC / Piece", label: "MC / Piece" },
-                  { value: "MC %", label: "MC %" },
-                  ...(formData.mc_on &&
-                    !["MC / Gram", "MC / Piece", "MC %"].includes(formData.mc_on)
-                    ? [{ value: formData.mc_on, label: formData.mc_on }]
-                    : []),
-                ]}
-              />
-            </Col>
-
-            <Col xs={12} md={1}>
-              <InputField
-                label={formData.mc_on === "MC %" ? "MC %" : "MC/Gm"}
-                name="mc_per_gram"
-                value={formData.mc_per_gram || ""}
-                onChange={handleChange}
-                disabled={formData.mc_on === "MC / Piece"} // Disable when MC / Piece is selected
-              />
-            </Col>
-
-            <Col xs={12} md={1}>
-              <InputField
-                label="Total MC"
-                name="making_charges"
-                value={formData.making_charges || ""}
-                onChange={handleChange}
-                disabled={formData.mc_on === "MC / Gram"} // Disable when MC / Gram is selected
-              />
-            </Col>
-
-            {/* <Col xs={12} md={2}>
-              <InputField
-                label="Disscount %"
-                name="disscount_percentage"
-                value={formData.disscount_percentage || ""} // Display calculated Total MC
-                onChange={handleChange}
-              />
-            </Col>
-
-            <Col xs={12} md={2}>
-              <InputField
-                label="Total Disscount"
-                name="disscount"
-                value={formData.disscount || ""} // Display calculated Total MC
-                onChange={handleChange}
-              />
-            </Col> */}
-            {/* <Col xs={12} md={1}>
-              <InputField
-                label="Qty"
-                name="qty"
-                value={formData.qty}
-                onChange={handleChange}
-                readOnly={!isQtyEditable}
-              />
-            </Col> */}
-            <Col xs={12} md={1}>
-              <InputField
-                label="HM Charge"
-                name="hm_charges"
-                value={formData.hm_charges || "0.00"} // Default to "0.00" if undefined
-                onChange={handleChange} // Optional, since it's auto-calculated
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField label="Tax%"
-                name="tax_percent"
-                value={formData.tax_percent}
-                onChange={handleChange}
-              />
-            </Col>
-            <Col xs={12} md={1}>
-              <InputField
-                label="Tax Amt"
-                name="tax_amt"
-                value={formData.tax_amt || "0.00"} // Default to "0.00" if undefined
-                onChange={handleChange} // Optional, since it's auto-calculated
-                readOnly
-              />
-            </Col>
-            <Col xs={12} md={2}>
-              <InputField
-                label="Total Price"
-                name="total_price"
-                value={formData.total_price || "0.00"} // Default to "0.00" if undefined
-                onChange={handleChange} // Optional, since it's auto-calculated
-                readOnly
-              />
-            </Col>
-            <Col xs={12} md={2}>
-              <InputField
-                label="Remarks"
-                name="remarks"
-                value={formData.remarks}
-                onChange={handleChange}
-              />
-            </Col>
-            {/* <Col xs={12} md={2}>
-              <InputField
-                label="Upload Image"
-                name="image"
-                type="file"
-                onChange={handleImageChange}
-                accept="image/*"
-                ref={fileInputRef} // Attach ref to input field
-              />
-              {formData.imagePreview && (
-                <div style={{ position: "relative", display: "inline-block" }}>
-                  <img
-                    src={formData.imagePreview}
-                    alt="Selected"
-                    style={{
-                      width: "100px",
-                      height: "100px",
-                      marginTop: "10px",
-                      borderRadius: "8px", // Optional: add rounded corners to the image
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={clearImage}
-                    style={{
-                      position: "absolute",
-                      top: "5px",
-                      right: "5px",
-                      background: "transparent",
-                      border: "none",
-                      color: "red",
-                      fontSize: "16px",
-                      cursor: "pointer",
-                      zIndex: 10,
-                    }}
-                  >
-                    <FaTrash />
-                  </button>
-                </div>
-              )}
-            </Col> */}
-            <Col xs={12} md={2}>
-              <DropdownButton
-                id="dropdown-basic-button"
-                title="Choose / Capture Image"
-                variant="primary"
-                size="sm"
-                onClick={() => setShowOptions(!showOptions)}
-              >
-                {showOptions && (
-                  <>
-                    <Dropdown.Item
-                      onClick={() => fileInputRef.current && fileInputRef.current.click()}
-                    >
-                      <FaUpload /> Choose Image
-                    </Dropdown.Item>
-                    <Dropdown.Item onClick={() => setShowWebcam(true)}>
-                      <FaCamera /> Capture Image
-                    </Dropdown.Item>
-                  </>
-                )}
-              </DropdownButton>
-
-              {/* Hidden File Input */}
-              <input
-                type="file"
-                name="image"
-                accept="image/*"
-                ref={fileInputRef}
-                style={{ display: "none" }}
-                onChange={handleImageChange}
-              />
-
-              {/* Webcam Section */}
-              {showWebcam && (
-                <div>
-                  <Webcam
-                    audio={false}
-                    ref={webcamRef}
-                    screenshotFormat="image/jpeg"
-                    width={150}
-                    height={150}
-                  />
-                  <Button variant="success" size="sm" onClick={captureImage} style={{ marginRight: "5px" }}>
-                    Capture
-                  </Button>
-                  <Button variant="secondary" size="sm" onClick={() => setShowWebcam(false)}>
-                    Cancel
-                  </Button>
-                </div>
-              )}
-              {/* Image Preview */}
-              {formData.imagePreview && (
-                <div style={{ position: "relative", display: "inline-block", marginTop: "10px" }}>
-                  <img
-                    src={formData.imagePreview}
-                    alt="Selected"
-                    style={{
-                      width: "100px",
-                      height: "100px",
-                      borderRadius: "8px",
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={clearImage}
-                    style={{
-                      position: "absolute",
-                      top: "5px",
-                      right: "5px",
-                      background: "transparent",
-                      border: "none",
-                      color: "red",
-                      fontSize: "16px",
-                      cursor: "pointer",
-                      zIndex: 10,
-                    }}
-                  >
-                    <FaTrash />
-                  </button>
-                </div>
-              )}
-            </Col>
+            {field(2, "Purity", "purity", { type: "select", options: purityOptions })}
+            {field(1, "Gross Wt", "gross_weight")}
+            {field(1, "Stone Wt", "stone_weight")}
+            {field(1, "St Price", "stone_price")}
+            {field(1, "Weight BW", "weight_bw", { readOnly: true })}
+            {field(2, "Wastage On", "va_on", {
+              type: "select",
+              options: withCurrent(["Gross Weight", "Weight BW"], formData.va_on),
+            })}
+            {field(1, "Wastage%", "va_percent", { value: formData.va_percent || "0" })}
+            {field(1, "W.Wt", "wastage_weight", { value: formData.wastage_weight || "0.00", readOnly: true })}
+            {field(2, "Total Weight AW", "total_weight_av", { readOnly: true })}
+            {field(1, "Size", "size")}
+            {field(1, "Rate", "rate")}
+            {field(1, "Amount", "rate_amt", { value: formData.rate_amt || "0.00" })}
+            {field(2, "MC On", "mc_on", {
+              type: "select",
+              options: withCurrent(["MC / Gram", "MC / Piece", "MC %"], formData.mc_on),
+            })}
+            {field(1, formData.mc_on === "MC %" ? "MC %" : "MC/Gm", "mc_per_gram", {
+              readOnly: formData.mc_on === "MC / Piece",
+            })}
+            {field(1, "Total MC", "making_charges", { readOnly: formData.mc_on === "MC / Gram" })}
+            {field(1, "HM Charge", "hm_charges", { value: formData.hm_charges || "0.00" })}
+            {field(1, "Tax%", "tax_percent")}
+            {field(1, "Tax Amt", "tax_amt", { value: formData.tax_amt || "0.00", readOnly: true })}
+            {field(2, "Total Price", "total_price", { value: formData.total_price || "0.00", readOnly: true })}
+            {field(2, "Remarks", "remarks")}
+            {imagePicker}
           </>
         )}
-
-        <Col xs={12} md={1}>
-          <Button
-            onClick={isEditing ? handleUpdate : handleAdd} // Conditional action
-            style={{
-              backgroundColor: isEditing ? "#a36e29" : "#a36e29",
-              borderColor: isEditing ? "#a36e29" : "#a36e29", padding: "4px 7px" ,
-              marginTop: "3px",
-              marginLeft: "-1px",
-              fontSize: "13px"
-          
-            }}
-          >
-            {isEditing ? "Update" : "Add"}
-          </Button>
-        </Col>
+        {addButton}
       </Row>
     </Col>
   );

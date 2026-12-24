@@ -1598,7 +1598,7 @@ const TagEntry = ({ handleCloseTagModal, selectedProduct, fetchBalance }) => {
     const [pcs, setPcs] = useState(null);
     const [grossWeight, setGrossWeight] = useState(null);
 
-    const fetchData = async () => {
+        const fetchData = async () => {
         if (!selectedProduct.product_id || !selectedProduct.tag_id) return;
 
         try {
@@ -1607,9 +1607,10 @@ const TagEntry = ({ handleCloseTagModal, selectedProduct, fetchBalance }) => {
                 throw new Error("Entry not found or server error");
             }
             const data = await response.json();
-            console.log("Fetched data:", data);
             setPcs(data.bal_pcs);
-            setGrossWeight(data.bal_gross_weight);
+            setGrossWeight( // CHANGED
+                Number((Number(data.bal_gross_weight) - (selectedProduct.normalSold || 0)).toFixed(3))
+            );
         } catch (error) {
             console.error("Error fetching data:", error);
         }

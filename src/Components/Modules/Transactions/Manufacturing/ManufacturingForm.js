@@ -7,7 +7,7 @@ import baseURL from "./../../../../Url/NodeBaseURL";
 // Reused components and hooks from Orders.
 import CustomerDetails from "./CustomerDetails";
 import InvoiceDetails from "./InvoiceDetails";
-import ProductDetails from "./ProductDetails";
+import ProductDetails, { calcWorkerCharges } from "./ProductDetails";
 import ProductTable from "./ProductTable";
 import PaymentDetails from "./PaymentDetails";
 import SalesFormSection from "./SalesForm3Section";
@@ -89,6 +89,40 @@ const toDataUrl = async (src) => {
   return src;
 };
 
+const validateItem = (f) =>
+  f.category && f.code && f.product_name && f.item_name &&
+  parseFloat(f.gross_weight) > 0 &&
+  (parseFloat(f.stone_weight) || 0) < parseFloat(f.gross_weight) &&
+  parseFloat(f.estimated_weight) > 0;
+
+const toManufacturingRow = (f, products) => {
+  const calc = calcWorkerCharges(f);
+
+  return {
+    ...f,
+    qty: f.qty || 1,
+    weight_bw: calc.net,
+    total_weight_av: calc.net,
+    va_percent: 0,
+    wastage_weight: 0,
+    mc_on: calc.mcOn,
+    making_charges: calc.total,
+    total_price: calc.total,
+    original_total_price: calc.total,
+    rate: 0,
+    rate_amt: 0,
+    stone_price: 0,
+    hm_charges: 0,
+    tax_amt: 0,
+    disscount: 0,
+    disscount_percentage: 0,
+    // A category barcode is not a tag, so drop any tag id left from an earlier selection
+    opentag_id: products.some((p) => String(p.rbarcode) === String(f.code))
+      ? ""
+      : f.opentag_id,
+  };
+};
+
 const ManufacturingForm = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -128,27 +162,14 @@ const ManufacturingForm = () => {
     setFormData,
     products,
     data,
-    isQtyEditable,
     handleChange,
     handleBarcodeChange,
-    handleProductChange,
-    handleProductNameChange,
-    handleMetalTypeChange,
-    handleDesignNameChange,
-    filteredDesignOptions,
-    filteredPurityOptions,
-    filteredMetalTypes,
-    uniqueProducts,
-    metaltypeOptions,
     categoryOptions,
     subcategoryOptions,
     designOptions,
     purityOptions,
-    isBarcodeSelected,
     handleImageChange,
-    image,
     fileInputRef,
-    clearImage,
     captureImage,
     setShowWebcam,
     showWebcam,
@@ -176,6 +197,9 @@ const ManufacturingForm = () => {
   );
 
   const [advanceAmount, setAdvanceAmount] = useState(advance_amt || 0);
+
+  const [selectedRows, setSelectedRows] = useState([]);
+  const [isAllSelected, setIsAllSelected] = useState(false);
 
   const emptyCustomer = {
     customer_id: "",
@@ -208,9 +232,7 @@ const ManufacturingForm = () => {
 
         const result = await response.json();
         const workers = Array.isArray(result)
-          ? result.filter(
-              (item) => item.account_group === "Employee Compensation"
-            )
+          ? result.filter((item) => item.account_group === "Employee Compensation")
           : [];
 
         setCustomers(workers);
@@ -294,7 +316,7 @@ const ManufacturingForm = () => {
         size: item.size ?? "",
         rate: item.rate ?? "",
         rate_amt: item.rate_amt ?? "",
-        mc_on: item.mc_on || "MC %",
+        mc_on: item.mc_on || "Per Gram",
         mc_per_gram: item.mc_per_gram ?? "",
         making_charges: item.making_charges ?? "",
         disscount: item.disscount ?? "",
@@ -305,12 +327,15 @@ const ManufacturingForm = () => {
         total_price: item.total_price ?? "",
         pricing: item.pricing || "By Weight",
         remarks: item.remarks || "",
+        item_name: item.item_name || "",
+        estimated_weight: item.estimated_weight ?? "",
+        delivery_date: toInputDate(item.delivery_date),
         imagePreview: (() => {
           const img = item.imagePreview || item.product_image || item.image || "";
           return typeof img === "string" && img.startsWith("/uploads/")
             ? `${baseURL}${img}`
             : img;
-          })(),
+        })(),
       }));
 
       const oldItems = Array.isArray(manufacturingData.oldItems)
@@ -369,12 +394,6 @@ const ManufacturingForm = () => {
       writeLS(LS.schemeSalesData, schemes);
       writeLS("oldTableData", oldItems);
       writeLS("schemeTableData", schemes);
-
-      console.log("Manufacturing edit restored:", {
-        orderNumber: header.order_number || orderNo,
-        productCount: restoredProducts.length,
-        raw: manufacturingData,
-      });
     };
 
     restore();
@@ -557,8 +576,10 @@ const ManufacturingForm = () => {
     fetchInvoiceDetails();
   }, [returnData.invoice_number]);
 
-  const handleImageUpload = (file) => {
-    setFormData((prev) => ({ ...prev, product_image: file }));
+  // Clears only the product image, so the worker and product fields stay filled.
+  const clearProductImage = () => {
+    setFormData((prev) => ({ ...prev, imagePreview: null, product_image: null }));
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const handleDiscountChange = (e) => {
@@ -594,54 +615,30 @@ const ManufacturingForm = () => {
   const resetProductFields = () => {
     setFormData((prev) => ({
       ...prev,
-      id: undefined,
-      code: "",
-      product_id: "",
-      metal: "",
-      product_name: "",
-      metal_type: "",
-      design_name: "",
-      purity: "",
-      category: "",
-      sub_category: "",
-      gross_weight: "",
-      stone_weight: "",
-      weight_bw: "",
-      stone_price: "",
-      va_on: "Gross Weight",
-      va_percent: "",
-      wastage_weight: "",
-      total_weight_av: "",
-      mc_on: "MC %",
-      mc_per_gram: "",
-      making_charges: "",
-      rate: "",
-      rate_amt: "",
-      tax_percent: "",
-      tax_amt: "",
-      hm_charges: "60.00",
-      total_price: "",
-      qty: "",
-      imagePreview: null,
-      product_image: null,
-      remarks: "",
-      size: "",
-      disscount: "",
-      disscount_percentage: "",
+      id: undefined, code: "", product_id: "", opentag_id: "", metal: "",
+      product_name: "", metal_type: "", design_name: "", purity: "", category: "",
+      sub_category: "", gross_weight: "", stone_weight: "", weight_bw: "",
+      stone_price: "", va_on: "Gross Weight", va_percent: "", wastage_weight: "",
+      total_weight_av: "", mc_on: "Per Gram", mc_per_gram: "", making_charges: "",
+      rate: "", rate_amt: "", tax_percent: "", tax_amt: "", hm_charges: "60.00",
+      total_price: "", qty: "", imagePreview: null, product_image: null,
+      remarks: "", size: "", disscount: "", disscount_percentage: "",
+      item_name: "", estimated_weight: "", delivery_date: "",
     }));
   };
 
   const handleAdd = async () => {
+    if (!validateItem(formData)) {
+      alert("Please fill all product and item fields");
+      return;
+    }
+
     try {
       const imagePreview = await toDataUrl(formData.imagePreview);
 
       setOrderDetails((prev) => [
         ...prev,
-        {
-          ...formData,
-          id: undefined,
-          imagePreview,
-        },
+        { ...toManufacturingRow(formData, products), id: undefined, imagePreview },
       ]);
 
       setEditIndex(null);
@@ -666,10 +663,15 @@ const ManufacturingForm = () => {
   const handleUpdate = async () => {
     if (editIndex === null) return;
 
+    if (!validateItem(formData)) {
+      alert("Please fill all product and item fields");
+      return;
+    }
+
     try {
       const imagePreview = await toDataUrl(formData.imagePreview);
       const updatedProduct = {
-        ...formData,
+        ...toManufacturingRow(formData, products),
         imagePreview,
       };
 
@@ -704,9 +706,6 @@ const ManufacturingForm = () => {
     (sum, item) => sum + (parseFloat(item.total_price) || 0),
     0
   );
-
-  const [selectedRows, setSelectedRows] = useState([]);
-  const [isAllSelected, setIsAllSelected] = useState(false);
 
   const handleCheckboxChange = (event, index) => {
     if (!invoiceDetails?.length) return;
@@ -1020,34 +1019,22 @@ const ManufacturingForm = () => {
 
           <div className="sales-form-section" style={{ marginTop: "-20px" }}>
             <ProductDetails
+              isManufacturing
               formData={formData}
               handleChange={handleChange}
               handleBarcodeChange={handleBarcodeChange}
-              handleProductChange={handleProductChange}
-              handleProductNameChange={handleProductNameChange}
-              handleMetalTypeChange={handleMetalTypeChange}
-              handleDesignNameChange={handleDesignNameChange}
               handleAdd={handleAdd}
-              products={products}
-              data={data}
-              uniqueProducts={uniqueProducts}
-              categoryOptions={categoryOptions}
-              subcategoryOptions={subcategoryOptions}
-              purityOptions={purityOptions}
-              designOptions={designOptions}
-              metaltypeOptions={metaltypeOptions}
-              filteredMetalTypes={filteredMetalTypes}
-              filteredPurityOptions={filteredPurityOptions}
-              filteredDesignOptions={filteredDesignOptions}
-              isBarcodeSelected={isBarcodeSelected}
-              isQtyEditable={isQtyEditable}
               handleUpdate={handleUpdate}
               isEditing={editIndex !== null}
-              handleImageUpload={handleImageUpload}
+              products={products}
+              data={data}
+              categoryOptions={categoryOptions}
+              subcategoryOptions={subcategoryOptions}
+              designOptions={designOptions}
+              purityOptions={purityOptions}
               handleImageChange={handleImageChange}
-              image={image}
               fileInputRef={fileInputRef}
-              clearImage={clearImage}
+              clearImage={clearProductImage}
               captureImage={captureImage}
               setShowWebcam={setShowWebcam}
               showWebcam={showWebcam}
@@ -1059,6 +1046,7 @@ const ManufacturingForm = () => {
 
           <div className="sales-form-section">
             <ProductTable
+              isManufacturing
               orderDetails={orderDetails}
               onEdit={handleEdit}
               onDelete={handleDelete}
