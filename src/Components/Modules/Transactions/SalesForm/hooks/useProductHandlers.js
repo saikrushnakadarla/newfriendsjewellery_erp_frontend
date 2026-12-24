@@ -1006,7 +1006,7 @@ const useProductHandlers = () => {
     fetchPurity();
   }, [formData.metal_type]);
 
-  const handleBarcodeChange = async (code) => {
+ const handleBarcodeChange = async (code) => {
     try {
       if (!code) {
         // If barcode is cleared, reset all related fields and set code to ""
@@ -1104,6 +1104,13 @@ const useProductHandlers = () => {
         // Check if tag exists by code
         const tag = data.find((tag) => String(tag.PCode_BarCode) === String(code));
         if (tag) {
+          // If the tag is given on Temporary Loan
+          if (tag.Status === "On Loan") {
+            alert("The product is currently on loan!");
+            setIsQtyEditable(true); // Allow editing of qty
+            return;
+          }
+
           // If the tag is marked as "Sold"
           if (tag.Status === "Sold" || tag.Status === "Sale Returned" || tag.Status === "Reserved") {
             alert("The product is already sold out!");
