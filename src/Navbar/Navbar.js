@@ -74,7 +74,7 @@ const MENUS = {
       { label: "Rates Report", to: "/ratesdata", module: "rates_report" },
       { label: "Item Sale Report", to: "/itemsales", module: "item_sales_report" },
       { label: "Category By Weight", to: "/weightcategory", module: "weight_category_report" },
-
+      { label: "Category By Item", to: "/categorybyitem", module: "weight_category_report" },
       // Branch Wise Sales - Uses existing Sales Report permission
       {
         label: "Branch Sales",

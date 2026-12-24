@@ -84,6 +84,9 @@ const useProductHandlers = () => {
     manual_price_update: false,
     order_status: "In Progress",
     size:"",
+    item_name: "",
+    estimated_weight: "",
+    delivery_date: ""
   });
 
   const [uniqueProducts, setUniqueProducts] = useState([]);
@@ -783,20 +786,12 @@ useEffect(() => {
       const response = await fetch(`${baseURL}/purity`);
       const data = await response.json();
 
-      let filteredData = data;
+      const isSilver = formData.metal_type?.toLowerCase() === "silver";
 
-      // If metal_type is explicitly silver, filter for silver
-      if (formData.metal_type?.toLowerCase() === "silver") {
-        filteredData = data.filter((product) =>
-          product.metal?.toLowerCase() === "silver"
-        );
-      } 
-      // For all other cases (gold or non-gold/non-silver), use gold purity options
-      else {
-        filteredData = data.filter((product) =>
-          product.metal?.toLowerCase() === "gold"
-        );
-      }
+      // Silver shows silver purities; everything else shows gold purities
+      const filteredData = data.filter(
+        (product) => product.metal?.toLowerCase() === (isSilver ? "silver" : "gold")
+      );
 
       const purities = Array.from(
         new Set(filteredData.map((product) => `${product.name} | ${product.purity}`))
@@ -810,18 +805,20 @@ useEffect(() => {
       setpurityOptions(purityOptions);
 
       // Set default purity (22k) for gold or non-silver cases
-      if (formData.metal_type?.toLowerCase() !== "silver" && purityOptions.length > 0) {
+      if (!isSilver && purityOptions.length > 0) {
         const defaultPurity = purityOptions.find((option) =>
           /22/i.test(option.value)
         )?.value;
 
         setFormData((prevData) => ({
           ...prevData,
-          purity: defaultPurity || "",
+          purity: purityOptions.some((o) => o.value === prevData.purity)
+            ? prevData.purity
+            : defaultPurity || "",
         }));
       }
     } catch (error) {
-      console.error('Error fetching products:', error);
+      console.error("Error fetching purity:", error);
     }
   };
 

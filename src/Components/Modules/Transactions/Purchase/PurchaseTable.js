@@ -167,17 +167,18 @@ const PurchaseTable = () => {
     try {
       const rateCutsResponse = await axios.get(`${baseURL}/rateCuts`);
       const latestRateCuts = rateCutsResponse.data;
-      const response = await axios.get(
-        `${baseURL}/get-purchase-details/${invoice}`
-      );
+      const { data: normalSold } = await axios
+        .get(`${baseURL}/purchase-normal-sold`)
+        .catch(() => ({ data: {} }));
+      const { data: karigar } = await axios
+        .get(`${baseURL}/purchase-karigar-qty`)
+        .catch(() => ({ data: {} }));
+      const response = await axios.get(`${baseURL}/get-purchase-details/${invoice}`);
       const productData = response.data.repeatedData;
 
       const productBalances = await Promise.all(
         productData.map(async (product) => {
-          const balance = await fetchBalance(
-            product.product_id,
-            product.tag_id
-          );
+          const balance = await fetchBalance(product.product_id, product.tag_id);
           return { ...product, balance };
         })
       );
@@ -187,69 +188,39 @@ const PurchaseTable = () => {
 
       const tagTotals = {};
       const taggedPcs = {};
-      const soldPcsMap = {}; // NEW: sold gross weight per tag_id
-      if (tagData?.result) {
-        tagData.result.forEach((entry) => {
-          if (!tagTotals[entry.tag_id]) tagTotals[entry.tag_id] = 0;
-          tagTotals[entry.tag_id] += parseFloat(entry.Gross_Weight) || 0;
-        });
-        tagData.result.forEach((entry) => {
-          if (!taggedPcs[entry.tag_id]) taggedPcs[entry.tag_id] = 0;
-          taggedPcs[entry.tag_id] += parseFloat(entry.pcs) || 0;
-        });
+      const soldPcsMap = {};
+      (tagData?.result || []).forEach((entry) => {
+        const key = String(entry.tag_id);
+        const status = String(entry.Status || "").trim().toLowerCase();
 
-        // NEW: Sold quantity = total Gross Weight of tags whose Status is Sold
-        tagData.result.forEach((entry) => {
-          const key = String(entry.tag_id);
-          const status = String(entry.Status || "")
-            .trim()
-            .toLowerCase();
+        tagTotals[key] = (tagTotals[key] || 0) + (parseFloat(entry.Gross_Weight) || 0);
+        taggedPcs[key] = (taggedPcs[key] || 0) + (parseFloat(entry.pcs) || 0);
+        if (status === "sold") {
+          soldPcsMap[key] = (soldPcsMap[key] || 0) + (Number(entry.Gross_Weight) || 0);
+        }
+      });
 
-          if (!soldPcsMap[key]) soldPcsMap[key] = 0;
+      const getBalanceAmountForProduct = (productId) =>
+        latestRateCuts
+          .filter((rateCut) => rateCut.purchase_id === productId)
+          .reduce((sum, rateCut) => sum + parseFloat(rateCut.balance_amount || 0), 0)
+          .toFixed(2);
 
-          if (status === "sold") {
-            soldPcsMap[key] += Number(entry.Gross_Weight) || 0;
-          }
-        });
-      }
-
-      const getBalanceAmountForProduct = (productId) => {
-        const filteredRateCuts = latestRateCuts.filter(
-          (rateCut) => rateCut.purchase_id === productId
-        );
-        const totalBalance = filteredRateCuts.reduce(
-          (sum, rateCut) => sum + parseFloat(rateCut.balance_amount || 0),
-          0
-        );
-        return totalBalance.toFixed(2);
-      };
+      const smallButton = { fontSize: "0.75rem", padding: "0.25rem 0.5rem", marginRight: "5px" };
+      const brown = { ...smallButton, backgroundColor: "#a36e29", borderColor: "#a36e29" };
+      const green = { ...smallButton, backgroundColor: "#28a745", borderColor: "#28a745" };
 
       const expandedContent = (
         <div style={{ overflowX: "auto", maxWidth: "100%" }}>
           <Table bordered style={{ whiteSpace: "nowrap", fontSize: "13px" }}>
             <thead style={{ fontSize: "13px", fontWeight: "bold" }}>
               <tr>
-                <th>Category</th>
-                <th>Purity</th>
-                <th>Pcs</th>
-                <th>Gross Wt</th>
-                <th>Stone Wt</th>
-                <th>Net Wt</th>
-                <th>W.Wt</th>
-                <th>MC</th>
-                <th>Total Wt</th>
-                <th>Paid Wt</th>
-                <th>Bal Wt</th>
-                <th>Bal Amt</th>
-                <th>Rate/Piece Cost</th>
-                <th>Tag Pcs</th>
-                <th>Tags Total</th>
-                <th>Diff</th>
-                <th>Sold Qty</th> {/* NEW */}
-                <th>Available Qty</th> {/* NEW */}
-                <th>Excess/Short</th>
-                <th>Claim</th>
-                <th>Actions</th>
+                {[
+                  "Category", "Purity", "Pcs", "Gross Wt", "Stone Wt", "Net Wt", "W.Wt", "MC",
+                  "Total Wt", "Paid Wt", "Bal Wt", "Bal Amt", "Rate/Piece Cost", "Tag Pcs",
+                  "Tags Total", "Diff", "Sold Qty", "Karigar Qty", "Available Qty",
+                  "Excess/Short", "Claim", "Actions",
+                ].map((title) => <th key={title}>{title}</th>)}
               </tr>
             </thead>
             <tbody style={{ fontSize: "13px" }}>
@@ -258,17 +229,21 @@ const PurchaseTable = () => {
                 const balGrossWeight = product.balance?.bal_gross_weight || 0;
                 const tagTotal = tagTotals[product.tag_id] || 0;
                 const taggedPieces = taggedPcs[product.tag_id] || 0;
-                const soldQty = soldPcsMap[String(product.tag_id)] || 0; // NEW
-                // NEW: Available = Purchase Gross Weight - Sold Qty
+                const normalQty = Number(normalSold[product.id]) || 0;
+                const soldQty = (soldPcsMap[String(product.tag_id)] || 0) + normalQty;
+                const karigarQty = Number(karigar[product.id]?.total) || 0;
+                const karigarUntagged = Number(karigar[product.id]?.untagged) || 0;
                 const availableQty = Math.max(
                   0,
-                  (parseFloat(product.gross_weight) || 0) - soldQty
+                  (parseFloat(product.gross_weight) || 0) - soldQty - karigarQty
                 );
                 const diff = parseFloat(product.gross_weight) - tagTotal;
+                const paidWt =
+                  (Number(product.paid_pure_weight) || 0) + (Number(product.paid_wt) || 0);
 
                 const isTagEntryDisabled =
                   product.Pricing === "By Weight"
-                    ? balPcs <= 0 || balGrossWeight <= 0
+                    ? balPcs <= 0 || balGrossWeight - normalQty - karigarUntagged <= 0
                     : product.Pricing === "By Fixed"
                     ? balPcs <= 0
                     : false;
@@ -284,46 +259,22 @@ const PurchaseTable = () => {
                     <td>{product.wastage_wt}</td>
                     <td>{product.Making_Charges_Value}</td>
                     <td>{product.total_pure_wt}</td>
-                    <td>
-                      {(
-                        (parseFloat(product.paid_pure_weight) || 0) +
-                        (parseFloat(product.paid_wt) || 0)
-                      ).toFixed(3)}
-                    </td>
-                    <td>
-                      {(
-                        (Number(product.total_pure_wt) || 0) -
-                        ((Number(product.paid_pure_weight) || 0) +
-                          (Number(product.paid_wt) || 0))
-                      ).toFixed(3)}
-                    </td>
+                    <td>{paidWt.toFixed(3)}</td>
+                    <td>{((Number(product.total_pure_wt) || 0) - paidWt).toFixed(3)}</td>
                     <td>{getBalanceAmountForProduct(product.id)}</td>
                     <td>{product.rate}</td>
                     <td>{taggedPieces}</td>
                     <td>{tagTotal.toFixed(3)}</td>
                     <td>{diff.toFixed(3)}</td>
-                    <td>{soldQty.toFixed(3)}</td> {/* NEW */}
-                    <td>{availableQty.toFixed(3)}</td> {/* NEW */}
-                    <td>
-                      {parseFloat(product.gross_weight) > tagTotal
-                        ? "Short"
-                        : "Excess"}
-                    </td>
-                    <td
-                      onClick={() => handleClaim(product)}
-                      style={{ cursor: "pointer" }}
-                    >
+                    <td>{soldQty.toFixed(3)}</td>
+                    <td>{karigarQty.toFixed(3)}</td>
+                    <td>{availableQty.toFixed(3)}</td>
+                    <td>{parseFloat(product.gross_weight) > tagTotal ? "Short" : "Excess"}</td>
+                    <td onClick={() => handleClaim(product)} style={{ cursor: "pointer" }}>
                       <button
                         type="button"
                         className="btn btn-primary"
-                        style={{
-                          backgroundColor: "#a36e29",
-                          borderColor: "#a36e29",
-                          padding: "0.25rem 0.5rem",
-                          fontSize: "0.75rem",
-                          marginRight: "5px",
-                          opacity: product.claim_remark ? 0.6 : 1,
-                        }}
+                        style={{ ...brown, opacity: product.claim_remark ? 0.6 : 1 }}
                         disabled={!!product.claim_remark}
                       >
                         {product.claim_remark ? "Claimed" : "Claim"}
@@ -335,48 +286,29 @@ const PurchaseTable = () => {
                           <button
                             type="button"
                             className="btn btn-primary"
-                            style={{
-                              backgroundColor: "#a36e29",
-                              borderColor: "#a36e29",
-                              padding: "0.25rem 0.5rem",
-                              fontSize: "0.75rem",
-                              marginRight: "5px",
-                            }}
-                            onClick={() => handleOpenTagModal(product)}
+                            style={brown}
+                            onClick={() =>
+                              handleOpenTagModal({
+                                ...product,
+                                normalSold: normalQty + karigarUntagged,
+                              })
+                            }
                             disabled={isTagEntryDisabled}
                           >
                             Tag Entry
                           </button>
-
                           <Button
                             style={{
-                              backgroundColor: "#28a745",
-                              borderColor: "#28a745",
-                              fontSize: "0.75rem",
-                              padding: "0.25rem 0.5rem",
-                              marginRight: "5px",
-                              opacity:
-                                product.Pricing === "By fixed" ? 0.6 : 1,
-                              cursor:
-                                product.Pricing === "By fixed"
-                                  ? "not-allowed"
-                                  : "pointer",
+                              ...green,
+                              opacity: product.Pricing === "By fixed" ? 0.6 : 1,
+                              cursor: product.Pricing === "By fixed" ? "not-allowed" : "pointer",
                             }}
                             onClick={() => handleAddRateCut(product)}
                             disabled={product.Pricing === "By fixed"}
                           >
                             RateCut
                           </Button>
-
-                          <Button
-                            style={{
-                              backgroundColor: "#28a745",
-                              borderColor: "#28a745",
-                              fontSize: "0.75rem",
-                              padding: "0.25rem 0.5rem",
-                            }}
-                            onClick={() => handleAddPayment(product)}
-                          >
+                          <Button style={green} onClick={() => handleAddPayment(product)}>
                             Payment
                           </Button>
                         </>
