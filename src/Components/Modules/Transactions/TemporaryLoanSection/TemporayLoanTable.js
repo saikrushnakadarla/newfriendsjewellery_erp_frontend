@@ -231,7 +231,7 @@ const TemporaryLoanTable = () => {
       <div className="main-container">
         <div className="payments-table-container text-center p-5">
           <h4>Access Denied</h4>
-          <p>You do not have permission to view Temporary Loan.</p>
+          <p>You do not have permission to view Uchanthi.</p>
         </div>
       </div>
     );
@@ -245,7 +245,7 @@ const TemporaryLoanTable = () => {
       <div className="payments-table-container">
         <Row className="mb-3">
           <Col className="d-flex justify-content-between align-items-center">
-            <h3>Temporary Loan</h3>
+            <h3>Uchanthi</h3>
             {canCreate && (
               <Button
                 className="create_but"
@@ -271,7 +271,7 @@ const TemporaryLoanTable = () => {
 
       <Modal show={showModal} onHide={handleCloseModal} size="xl" className="m-auto">
         <Modal.Header closeButton>
-          <Modal.Title>Temporary Loan Details</Modal.Title>
+          <Modal.Title>Uchanthi Details</Modal.Title>
         </Modal.Header>
 
         <Modal.Body style={{ fontSize: "13px" }}>

@@ -1,47 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import './BalanceSheet.css';
 import baseURL from '../../../../Url/NodeBaseURL';
-
-// ---------- Date helpers (local time, no UTC shift) ----------
-const MIN_DATE = '2000-01-01';
-
-const pad = (n) => String(n).padStart(2, '0');
-
-const toInputDate = (d) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-const parseLocalDate = (str) => {
-  if (!str) return null;
-  const [y, m, d] = String(str).slice(0, 10).split('-').map(Number);
-  if (!y || !m || !d) return null;
-  return new Date(y, m - 1, d);
-};
-
-const formatDisplayDate = (str) => {
-  const d = parseLocalDate(str);
-  if (!d || isNaN(d.getTime())) return '-';
-  return d.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric'
-  });
-};
-
-// ---------- Picker-only date input helpers ----------
-// Block keyboard typing (Tab still works for navigation)
-const blockTyping = (e) => {
-  if (e.key !== 'Tab') e.preventDefault();
-};
-
-// Open the calendar popup when the field is clicked / focused
-const openPicker = (e) => {
-  try {
-    if (typeof e.target.showPicker === 'function') e.target.showPicker();
-  } catch (err) {
-    // showPicker can throw if already open or not user-triggered; safe to ignore
-  }
-};
 
 const BalanceSheet = () => {
   const [loading, setLoading] = useState(false);
@@ -49,12 +9,10 @@ const BalanceSheet = () => {
   const [balanceSheetData, setBalanceSheetData] = useState(null);
   const [asOnDate, setAsOnDate] = useState('');
 
-  const todayStr = toInputDate(new Date());
-
-  // Fetch Balance Sheet data (date can be passed explicitly to avoid stale state)
-  const fetchBalanceSheet = async (date = asOnDate) => {
-    if (!date) {
-      setError('Please select a date');
+  // Fetch Balance Sheet data
+  const fetchBalanceSheet = async () => {
+    if (!asOnDate) {
+      alert('Please select a date');
       return;
     }
 
@@ -63,7 +21,7 @@ const BalanceSheet = () => {
 
     try {
       const response = await axios.get(`${baseURL}/ledger/balance-sheet`, {
-        params: { as_on_date: date }
+        params: { as_on_date: asOnDate }
       });
 
       console.log('Balance Sheet Response:', response.data);
@@ -71,31 +29,19 @@ const BalanceSheet = () => {
       if (response.data.success) {
         setBalanceSheetData(response.data);
       } else {
-        setBalanceSheetData(null);
         setError(response.data.message || 'Failed to fetch Balance Sheet data');
       }
     } catch (err) {
       console.error('Error fetching Balance Sheet:', err);
-      setBalanceSheetData(null);
-      setError(
-        err.response?.data?.error ||
-          err.response?.data?.message ||
-          'Failed to fetch Balance Sheet data'
-      );
+      setError(err.response?.data?.error || 'Failed to fetch Balance Sheet data');
     } finally {
       setLoading(false);
     }
   };
 
-  // Handle date change (only valid picker values)
+  // Handle date change
   const handleDateChange = (e) => {
-    const { value } = e.target;
-
-    // Ignore empty / out-of-range values (e.g. year 0202)
-    if (!value || value < MIN_DATE || value > todayStr) return;
-
-    setError(null);
-    setAsOnDate(value);
+    setAsOnDate(e.target.value);
   };
 
   // Format currency
@@ -104,51 +50,23 @@ const BalanceSheet = () => {
     return `₹${Number(amount).toFixed(2)}`;
   };
 
-
   // Set default date to today
-  // useEffect(() => {
-  //   const today = new Date();
-  //   setAsOnDate(today.toISOString().split('T')[0]);
-  // }, []);
-
-  // // Auto-fetch on mount
-  // useEffect(() => {
-  //   if (asOnDate) {
-  //     fetchBalanceSheet();
-  //   }
-  // }, []); 
-
-    // Set default date to today
   useEffect(() => {
     const today = new Date();
     setAsOnDate(today.toISOString().split('T')[0]);
   }, []);
 
-  // Auto-fetch once after date is populated
-  const didAutoFetch = useRef(false);
+  // Auto-fetch on mount
   useEffect(() => {
-    if (asOnDate && !didAutoFetch.current) {
-      didAutoFetch.current = true;
+    if (asOnDate) {
       fetchBalanceSheet();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asOnDate]);
-
-  // Set default date (today, local) AND fetch once on mount
-  useEffect(() => {
-    const today = toInputDate(new Date());
-    setAsOnDate(today);
-    fetchBalanceSheet(today);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
 
   // Handle print
   const handlePrint = () => {
     window.print();
   };
-
-  const displayDate = balanceSheetData?.as_on_date || asOnDate;
 
   return (
     <div className="bs-container">
@@ -156,11 +74,7 @@ const BalanceSheet = () => {
         <div className="bs-header-top">
           <h2>📋 Balance Sheet</h2>
           <div className="bs-header-actions">
-            <button
-              onClick={() => fetchBalanceSheet()}
-              className="btn-refresh"
-              disabled={loading}
-            >
+            <button onClick={fetchBalanceSheet} className="btn-refresh" disabled={loading}>
               🔄 Refresh
             </button>
             <button onClick={handlePrint} className="btn-print">
@@ -175,18 +89,10 @@ const BalanceSheet = () => {
               type="date"
               value={asOnDate}
               onChange={handleDateChange}
-              onKeyDown={blockTyping}
-              onPaste={(e) => e.preventDefault()}
-              onDrop={(e) => e.preventDefault()}
-              onClick={openPicker}
-              onFocus={openPicker}
-              min={MIN_DATE}
-              max={todayStr}
               className="date-input"
-              style={{ cursor: 'pointer' }}
             />
-            <button
-              onClick={() => fetchBalanceSheet()}
+            <button 
+              onClick={fetchBalanceSheet}
               className="btn-generate"
               disabled={loading}
             >
@@ -212,7 +118,9 @@ const BalanceSheet = () => {
         <div className="bs-content" id="print-area">
           <div className="bs-report-header">
             <h3>Balance Sheet</h3>
-            <p className="bs-date">As on {formatDisplayDate(displayDate)}</p>
+            <p className="bs-date">
+              As on {new Date(balanceSheetData.as_on_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+            </p>
           </div>
 
           <div className="bs-grid">
@@ -254,28 +162,12 @@ const BalanceSheet = () => {
                     <td className="item-name">Owner's Capital</td>
                     <td className="item-amount text-right">{formatCurrency(balanceSheetData.equity.total)}</td>
                   </tr>
-                  {/* <tr>
-                    <td className="item-name">Add: Net Profit</td>
-                    <td className={`item-amount text-right ${balanceSheetData.equity.net_profit >= 0 ? 'profit-positive' : 'profit-negative'}`}>
-                      {formatCurrency(balanceSheetData.equity.net_profit)}
-                    </td>
-                  </tr> */} 
-
                   <tr>
                     <td className="item-name">Add: Net Profit</td>
                     <td className={`item-amount text-right ${balanceSheetData.equity.net_profit >= 0 ? 'profit-positive' : 'profit-negative'}`}>
                       {formatCurrency(balanceSheetData.equity.net_profit)}
                     </td>
                   </tr>
-                  {balanceSheetData.equity.balancing_plug !== undefined && balanceSheetData.equity.balancing_plug !== 0 && (
-                    <tr>
-                      <td className="item-name">Adjustment (Unposted Purchases)</td>
-                      <td className="item-amount text-right">
-                        {formatCurrency(balanceSheetData.equity.balancing_plug)}
-                      </td>
-                    </tr>
-                  )}
-
                   <tr className="total-row">
                     <td className="total-label"><strong>Total Equity</strong></td>
                     <td className="total-amount text-right"><strong>{formatCurrency(balanceSheetData.equity.total_equity)}</strong></td>

@@ -792,14 +792,14 @@ useEffect(() => {
               <h3>Stock</h3>
 
               <div className="d-flex gap-2">
-                {canDelete && (
+                {/* {canDelete && (
                   <Button
                     style={{ backgroundColor: "#28a745", borderColor: "#28a745" }}
                     onClick={() => navigate("/stock-transfer")}
                   >
                     Stock Transfer
                   </Button>
-                )}
+                )} */}
 
                 {canCreate && (
                   <Button

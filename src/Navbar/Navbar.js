@@ -52,11 +52,11 @@ const MENUS = {
       { label: "Orders", to: "/orderstable", module: "orders", also: ["/orders"] },
       { label: "Ledger", to: "/ledger", module: "ledger" },
       { label: "Profit & Loss", to: "/profit-loss", module: "profit_loss" },
-      { label: "Balance Sheet", to: "/balance-sheet", module: "balance_sheet" },
-      { label: "Trial Balance", to: "/trial-balance", module: "trial_balance" },
+      // { label: "Balance Sheet", to: "/balance-sheet", module: "balance_sheet" },
+      // { label: "Trial Balance", to: "/trial-balance", module: "trial_balance" },
       { label: "URD Purchase", to: "/urdpurchasetable", module: "urd_purchase", also: ["/urd_purchase"] },
       { label: "Manufacturing", to: "/manufacturingtable", module: "manufacture", also: ["/manufacturing"] },
-      { label: "Temporary Loan", to: "/temporaryloantable", module: "temporary_loan", also: ["/temporaryloan"] }
+      { label: "Uchanthi", to: "/temporaryloantable", module: "temporary_loan", also: ["/temporaryloan"] }
     ],
   },
 
@@ -76,26 +76,26 @@ const MENUS = {
       { label: "Category By Weight", to: "/weightcategory", module: "weight_category_report" },
 
       // Branch Wise Sales - Uses existing Sales Report permission
-      {
-        label: "Branch Sales",
-        module: "sales_report",
-        children: [
-          { label: "Branch 1", to: "/branch1-sales" },
-          { label: "Branch 2", to: "/branch2-sales" },
-          { label: "Branch 3", to: "/branch3-sales" },
-        ],
-      },
+      // {
+      //   label: "Branch Sales",
+      //   module: "sales_report",
+      //   children: [
+      //     { label: "Branch 1", to: "/branch1-sales" },
+      //     { label: "Branch 2", to: "/branch2-sales" },
+      //     { label: "Branch 3", to: "/branch3-sales" },
+      //   ],
+      // },
 
       // Branch Wise Purchase - Uses existing Purchase Report permission
-      {
-        label: "Branch Purchase",
-        module: "purchase_report",
-        children: [
-          { label: "Branch 1", to: "/branch1-purchase" },
-          { label: "Branch 2", to: "/branch2-purchase" },
-          { label: "Branch 3", to: "/branch3-purchase" },
-        ],
-      },
+      // {
+      //   label: "Branch Purchase",
+      //   module: "purchase_report",
+      //   children: [
+      //     { label: "Branch 1", to: "/branch1-purchase" },
+      //     { label: "Branch 2", to: "/branch2-purchase" },
+      //     { label: "Branch 3", to: "/branch3-purchase" },
+      //   ],
+      // },
     ],
   },
 };
@@ -144,8 +144,8 @@ const HEADINGS = {
   "/stockEntryTable": "STOCK",
   "/usertable": "USER",
   "/usermaster": "USER",
-  "/temporaryloan": "TEMPORARY LOAN",
-"/temporaryloantable": "TEMPORARY LOAN",
+  "/temporaryloan": "UCHANTHI ",
+"/temporaryloantable": "UCHANTHI",
 };
 
 function Navbar() {
