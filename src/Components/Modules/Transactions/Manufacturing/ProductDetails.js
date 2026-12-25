@@ -158,31 +158,28 @@ const ProductDetails = ({
   ];
 
   // ---------------- Manufacturing layout ----------------
+  // Mandatory: Barcode, Gross Wt, Estimated Wt (marked with *)
   if (isManufacturing) {
     const calc = calcWorkerCharges(formData);
 
     return (
       <Col>
-        <h6 className="mb-2">Material Given to Worker</h6>
+        <h6 className="mb-2">Material Giving to Worker</h6>
         <Row>
           {field(2, "Category", "category", { type: "select", options: categoryOptions })}
-          {barcodeField(2, "Barcode")}
-          {/* {field(2, "Item Name", "product_name", {
-            type: "select", options: subcategoryOptions, allowCustomInput: true,
-          })} */} 
-
+          {barcodeField(2, "Barcode *")}
           {field(2, "Item Name", "product_name")}
-          {field(2, "Purity", "purity", { type: "select", options: purityOptions })}
-          {field(2, "Gross Wt (Given)", "gross_weight")}
-          {field(1, "Stone Wt", "stone_weight")}
-          {field(1, "Net Wt", "weight_bw", { value: calc.net, readOnly: true })}
+          {field(2, "Gross Wt (Giving) *", "gross_weight")}
         </Row>
 
         <h6 className="mb-2 mt-2">Item Details</h6>
         <Row>
           {field(2, "Item Name", "item_name")}
           {field(2, "Design Name", "design_name", { type: "select", options: designOptions })}
-          {field(2, "Estimated Wt", "estimated_weight")}
+          {field(2, "Purity", "purity", { type: "select", options: purityOptions })}
+          {field(1, "Stone Wt", "stone_weight")}
+          {field(1, "Net Wt", "weight_bw", { value: calc.net, readOnly: true })}
+          {field(2, "Estimated Wt *", "estimated_weight")}
           {field(1, "Qty", "qty")}
           {field(1, "Size", "size")}
           {field(2, "Delivery Date", "delivery_date", { type: "date" })}

@@ -63,7 +63,7 @@ const TagEntry = ({ handleCloseTagModal, selectedProduct, fetchBalance }) => {
         Wastage_On: "Gross Weight",
         Wastage_Percentage: "",
         Status: "Available",
-        Source: "Purchase",
+       Source: selectedProduct.source || "Purchase",
         Stock_Point: "Display Floor1",
         pieace_cost: "",
         tax_percent: "",
@@ -1157,7 +1157,7 @@ const TagEntry = ({ handleCloseTagModal, selectedProduct, fetchBalance }) => {
                         MC_Per_Gram_Label: prevData.MC_Per_Gram_Label,
                         pur_MC_Per_Gram_Label: prevData.MC_Per_Gram_Label,
                         Status: "Available",
-                        Source: "Purchase",
+                        Source: selectedProduct.source || "Purchase",
                         pur_Gross_Weight: "",
                         pur_Stones_Weight: "",
                         pur_Stones_Price: "",
@@ -1202,7 +1202,7 @@ const TagEntry = ({ handleCloseTagModal, selectedProduct, fetchBalance }) => {
                         MC_Per_Gram_Label: prevData.MC_Per_Gram_Label,
                         pur_MC_Per_Gram_Label: prevData.MC_Per_Gram_Label,
                         Status: "Available",
-                        Source: "Purchase",
+                        Source: selectedProduct.source || "Purchase",
                         pur_Gross_Weight: "",
                         pur_Stones_Weight: "",
                         pur_Stones_Price: "",
@@ -1230,6 +1230,8 @@ const TagEntry = ({ handleCloseTagModal, selectedProduct, fetchBalance }) => {
             alert("An error occurred. Please try again.");
         }
     };
+
+
 
     // const generateAndDownloadPDF = async (data) => {
     //     const doc = new jsPDF({
@@ -1599,6 +1601,18 @@ const TagEntry = ({ handleCloseTagModal, selectedProduct, fetchBalance }) => {
     const [grossWeight, setGrossWeight] = useState(null);
 
         const fetchData = async () => {
+        // Manufacturing: balance comes from the workshop receipt
+        if (selectedProduct.getBalance) {
+            try {
+                const balance = await selectedProduct.getBalance();
+                setPcs(balance.pcs);
+                setGrossWeight(balance.weight);
+            } catch (error) {
+                console.error("Error fetching manufacturing balance:", error);
+            }
+            return;
+        }
+
         if (!selectedProduct.product_id || !selectedProduct.tag_id) return;
 
         try {
@@ -1608,13 +1622,14 @@ const TagEntry = ({ handleCloseTagModal, selectedProduct, fetchBalance }) => {
             }
             const data = await response.json();
             setPcs(data.bal_pcs);
-            setGrossWeight( // CHANGED
+            setGrossWeight(
                 Number((Number(data.bal_gross_weight) - (selectedProduct.normalSold || 0)).toFixed(3))
             );
         } catch (error) {
             console.error("Error fetching data:", error);
         }
     };
+
 
     useEffect(() => {
         fetchData();
@@ -1839,14 +1854,25 @@ const TagEntry = ({ handleCloseTagModal, selectedProduct, fetchBalance }) => {
                                             }}
                                         />
                                     </Col> */}
-                                    <Col xs={12} md={2}>
-                                        <InputField
-                                            label="Category"
-                                            name="category"
-                                            value={formData.category}
-                                            onChange={handleChange}
-                                            readOnly
-                                        />
+                                                                        <Col xs={12} md={2}>
+                                        {selectedProduct.categoryOptions ? (
+                                            <InputField
+                                                label="Category"
+                                                name="category"
+                                                type="select"
+                                                value={formData.category}
+                                                onChange={(e) => selectedProduct.onCategoryChange(e.target.value)}
+                                                options={selectedProduct.categoryOptions}
+                                            />
+                                        ) : (
+                                            <InputField
+                                                label="Category"
+                                                name="category"
+                                                value={formData.category}
+                                                onChange={handleChange}
+                                                readOnly
+                                            />
+                                        )}
                                     </Col>
                                     <Col xs={12} md={3} className="d-flex align-items-center">
                                         <div style={{ flex: 1 }}>

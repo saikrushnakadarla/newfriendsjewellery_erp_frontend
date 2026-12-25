@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useState } from 'react';
 import DataTable from '../SalesBalanceReport/ExpandedTable';
 import { FaEye, FaChevronDown, FaChevronRight, FaFileExcel } from 'react-icons/fa';
@@ -13,9 +14,10 @@ const sum = (rows, key) =>
 const formatDate = (value) =>
     value ? new Date(value).toLocaleDateString('en-GB').replace(/\//g, '-') : 'N/A';
 
-// "Gold 999", "GOLD999 " and "gold999" are treated as the same category
 const categoryKey = (name) =>
     (name || '').replace(/\s+/g, '').toUpperCase() || 'UNCATEGORIZED';
+
+const number = (value) => Number(value) || 0;
 
 const totalsOf = (rows) => ({
     count: rows.length,
@@ -34,48 +36,116 @@ const groupBy = (rows, getKey) =>
         return acc;
     }, {});
 
-// Adds up every purchase line of the same category (same logic as the Purchases screen)
-const buildPurchaseTotals = (lines, tags, normalSold) => {
-    const taggedSold = {};
-    tags.forEach((entry) => {
-        if (String(entry.Status || '').trim().toLowerCase() === 'sold') {
-            const key = String(entry.tag_id);
-            taggedSold[key] = (taggedSold[key] || 0) + (Number(entry.Gross_Weight) || 0);
+/*
+ * Build category-wise stock totals from opening tags.
+ *
+ * Important:
+ * - Source = Purchase: purchase stock.
+ * - Source = Manufacturing: manufacturing stock.
+ * - Status = Available: available stock.
+ * - Status = Sold: sold stock.
+ * - Other statuses are retained but are not treated as available.
+ * - Each opening-tag record is counted individually.
+ * - opentag_id is the row identity; tag_id is not used for deduplication.
+ */
+const buildPurchaseTotals = (lines, tags, normalSold = {}) => {
+    const totals = {};
+
+    const getCategory = (row) =>
+        (row.category || '').trim() || 'UNCATEGORIZED';
+
+    const ensureCategory = (category) => {
+        const key = categoryKey(category);
+
+        if (!totals[key]) {
+            totals[key] = {
+                name: getCategory({ category }),
+                purchaseGross: 0,
+                purchaseAvailable: 0,
+                purchaseSold: 0,
+                purchaseOther: 0,
+                manufacturingGross: 0,
+                manufacturingAvailable: 0,
+                manufacturingSold: 0,
+                manufacturingOther: 0,
+                purchaseRows: [],
+                manufacturingRows: [],
+                soldWt: 0,
+            };
+        }
+
+        return totals[key];
+    };
+
+    // Purchase invoice lines remain the source for purchase gross weight.
+    (lines || []).forEach((line) => {
+        const item = ensureCategory(line.category);
+        item.purchaseGross += number(line.gross_weight);
+        item.soldWt += number(normalSold[line.id]);
+    });
+
+    // Opening tags provide the actual Source and Status-wise stock.
+    (tags || []).forEach((entry) => {
+        const source = String(entry.Source || '').trim().toLowerCase();
+        const status = String(entry.Status || '').trim().toLowerCase();
+        const gross = number(entry.Gross_Weight);
+
+        if (source !== 'purchase' && source !== 'manufacturing') {
+            return;
+        }
+
+        const item = ensureCategory(entry.category);
+
+        if (source === 'purchase') {
+            item.purchaseRows.push(entry);
+
+            if (status === 'available') {
+                item.purchaseAvailable += gross;
+            } else if (status === 'sold') {
+                item.purchaseSold += gross;
+            } else {
+                item.purchaseOther += gross;
+            }
+        }
+
+        if (source === 'manufacturing') {
+            item.manufacturingRows.push(entry);
+
+            item.manufacturingGross += gross;
+
+            if (status === 'available') {
+                item.manufacturingAvailable += gross;
+            } else if (status === 'sold') {
+                item.manufacturingSold += gross;
+            } else {
+                item.manufacturingOther += gross;
+            }
         }
     });
 
-    const countedTags = new Set(); // never count the same tag_id twice
-    const totals = {};
-
-    lines.forEach((line) => {
-        const key = categoryKey(line.category);
-        if (!totals[key]) {
-            totals[key] = { name: (line.category || '').trim(), purchaseGross: 0, soldWt: 0 };
-        }
-
-        totals[key].purchaseGross += parseFloat(line.gross_weight) || 0;
-        totals[key].soldWt += Number(normalSold[line.id]) || 0;
-
-        const tagId = String(line.tag_id);
-        if (!countedTags.has(tagId)) {
-            countedTags.add(tagId);
-            totals[key].soldWt += taggedSold[tagId] || 0;
+    // If opening-tag Sold records exist, use their actual status-wise weight.
+    // Otherwise retain the previous normal-sold calculation.
+    Object.values(totals).forEach((item) => {
+        if (item.purchaseRows.length > 0) {
+            item.soldWt = item.purchaseSold;
         }
     });
 
     return totals;
 };
 
-// Sums after_melting_pure_value from URD purchases, grouped by normalized category.
-// Rows with null/blank category or null after_melting_pure_value are ignored.
+// URD purchase totals.
 const buildUrdPurchaseTotals = (urdRows) => {
     const totals = {};
 
     (urdRows || []).forEach((row) => {
         const key = categoryKey(row.category);
-        if (!row.category) return; // skip rows without a category
+
+        if (!row.category) return;
+
         const value = parseFloat(row.after_melting_pure_value);
-        if (!Number.isFinite(value)) return; // skip null / non-numeric
+
+        if (!Number.isFinite(value)) return;
 
         if (!totals[key]) {
             totals[key] = {
@@ -92,10 +162,13 @@ const buildUrdPurchaseTotals = (urdRows) => {
     return totals;
 };
 
-// Category -> items (product names) -> sale rows
-// urdPurchaseTotals is merged into purchaseGross so Total Gross Wt includes URD stock.
+// Build the final category-wise report.
 const buildReport = (rows, purchaseTotals, urdPurchaseTotals) => {
-    const salesByCategory = groupBy(rows, (row) => categoryKey(row.category));
+    const salesByCategory = groupBy(
+        rows,
+        (row) => categoryKey(row.category)
+    );
+
     const keys = new Set([
         ...Object.keys(salesByCategory),
         ...Object.keys(purchaseTotals),
@@ -105,17 +178,56 @@ const buildReport = (rows, purchaseTotals, urdPurchaseTotals) => {
     return [...keys]
         .map((key) => {
             const categoryRows = salesByCategory[key] || [];
-            const purchase = purchaseTotals[key] || { name: '', purchaseGross: 0, soldWt: 0 };
-            const urd = urdPurchaseTotals[key] || { name: '', urdPurchaseGross: 0, rows: [] };
 
-            const combinedGross = purchase.purchaseGross + urd.urdPurchaseGross;
+            const purchase = purchaseTotals[key] || {
+                name: '',
+                purchaseGross: 0,
+                purchaseAvailable: 0,
+                purchaseSold: 0,
+                purchaseOther: 0,
+                manufacturingGross: 0,
+                manufacturingAvailable: 0,
+                manufacturingSold: 0,
+                manufacturingOther: 0,
+                purchaseRows: [],
+                manufacturingRows: [],
+                soldWt: 0,
+            };
 
-            // Item rows: purchase/tag stock + a synthetic URD row so the table
-            // total row sums purchase gross and URD value together.
+            const urd = urdPurchaseTotals[key] || {
+                name: '',
+                urdPurchaseGross: 0,
+                rows: [],
+            };
+
+            const totalGross =
+                purchase.purchaseGross +
+                purchase.manufacturingGross +
+                urd.urdPurchaseGross;
+
+            const totalSold =
+                purchase.purchaseSold +
+                purchase.manufacturingSold;
+
+            // Available is based on explicit Available statuses.
+            // URD retains the previous assumption that its pure value is available.
+            const totalAvailable =
+                purchase.purchaseAvailable +
+                purchase.manufacturingAvailable +
+                urd.urdPurchaseGross;
+
             const items = Object.entries(
-                groupBy(categoryRows, (row) => (row.product_name || '').trim() || 'UNNAMED ITEM')
+                groupBy(
+                    categoryRows,
+                    (row) =>
+                        (row.product_name || '').trim() || 'UNNAMED ITEM'
+                )
             )
-                .map(([name, itemRows]) => ({ name, rows: itemRows, ...totalsOf(itemRows) }))
+                .map(([name, itemRows]) => ({
+                    name,
+                    rows: itemRows,
+                    ...totalsOf(itemRows),
+                }))
                 .sort((a, b) => b.qty - a.qty);
 
             return {
@@ -124,12 +236,28 @@ const buildReport = (rows, purchaseTotals, urdPurchaseTotals) => {
                     urd.name ||
                     (categoryRows[0]?.category || '').trim() ||
                     'UNCATEGORIZED',
+
                 ...totalsOf(categoryRows),
-                purchaseGross: combinedGross,
+
+                purchaseGross: totalGross,
+                purchaseOnlyGross: purchase.purchaseGross,
+                manufacturingGross: purchase.manufacturingGross,
                 urdPurchaseGross: urd.urdPurchaseGross,
+
+                purchaseAvailable: purchase.purchaseAvailable,
+                purchaseSold: purchase.purchaseSold,
+                purchaseOther: purchase.purchaseOther,
+
+                manufacturingAvailable: purchase.manufacturingAvailable,
+                manufacturingSold: purchase.manufacturingSold,
+                manufacturingOther: purchase.manufacturingOther,
+
+                soldWt: totalSold,
+                availableWt: totalAvailable,
+
+                purchaseRows: purchase.purchaseRows,
+                manufacturingRows: purchase.manufacturingRows,
                 urdRows: urd.rows,
-                soldWt: purchase.soldWt,
-                availableWt: Math.max(0, combinedGross - purchase.soldWt),
                 items,
             };
         })
@@ -140,16 +268,31 @@ const fetchPurchaseTotals = async () => {
     const [purchases, tags, normalSold] = await Promise.all([
         axios.get(`${baseURL}/get-unique-purchase-details`),
         axios.get(`${baseURL}/get/opening-tags-entry`),
-        axios.get(`${baseURL}/purchase-normal-sold`).catch(() => ({ data: {} })),
+        axios.get(`${baseURL}/purchase-normal-sold`).catch(() => ({
+            data: {},
+        })),
     ]);
 
-    const invoices = [...new Set(purchases.data.map((p) => p.invoice).filter(Boolean))];
+    const invoices = [
+        ...new Set(
+            (purchases.data || [])
+                .map((p) => p.invoice)
+                .filter(Boolean)
+        ),
+    ];
+
     const details = await Promise.all(
-        invoices.map((invoice) => axios.get(`${baseURL}/get-purchase-details/${invoice}`))
+        invoices.map((invoice) =>
+            axios.get(`${baseURL}/get-purchase-details/${invoice}`)
+        )
+    );
+
+    const purchaseLines = details.flatMap(
+        (res) => res.data?.repeatedData || []
     );
 
     return buildPurchaseTotals(
-        details.flatMap((res) => res.data.repeatedData || []),
+        purchaseLines,
         tags.data?.result || [],
         normalSold.data || {}
     );
@@ -173,11 +316,17 @@ const Categorybyitem = () => {
     useEffect(() => {
         const fetchSales = async () => {
             try {
-                // All sale rows, not one row per invoice
-                const response = await axios.get(`${baseURL}/get/repair-details`);
-                setData(response.data.filter((row) =>
-                    ['Sales', 'ConvertedInvoice'].includes(row.transaction_status)
-                ));
+                const response = await axios.get(
+                    `${baseURL}/get/repair-details`
+                );
+
+                setData(
+                    (response.data || []).filter((row) =>
+                        ['Sales', 'ConvertedInvoice'].includes(
+                            row.transaction_status
+                        )
+                    )
+                );
             } catch (error) {
                 console.error('Error fetching sales details:', error);
             }
@@ -201,8 +350,11 @@ const Categorybyitem = () => {
             }
         };
 
-        Promise.all([fetchSales(), fetchPurchases(), fetchUrdPurchases()])
-            .finally(() => setLoading(false));
+        Promise.all([
+            fetchSales(),
+            fetchPurchases(),
+            fetchUrdPurchases(),
+        ]).finally(() => setLoading(false));
     }, []);
 
     const report = useMemo(
@@ -212,7 +364,10 @@ const Categorybyitem = () => {
 
     const handleViewDetails = async (invoiceNumber) => {
         try {
-            const response = await axios.get(`${baseURL}/get-repair-details/${invoiceNumber}`);
+            const response = await axios.get(
+                `${baseURL}/get-repair-details/${invoiceNumber}`
+            );
+
             setInvoice(response.data);
         } catch (error) {
             console.error('Error fetching invoice details:', error);
@@ -220,23 +375,34 @@ const Categorybyitem = () => {
     };
 
     const toggleItem = (key) =>
-        setOpenItems((prev) => ({ ...prev, [key]: !prev[key] }));
+        setOpenItems((prev) => ({
+            ...prev,
+            [key]: !prev[key],
+        }));
 
     const handleDownloadExcel = () => {
         if (!report.length) return;
 
         const categorySummary = report.map((c) => ({
-            'Category': c.category,
-            'Purchase Gross Wt': Number(c.purchaseGross.toFixed(3)),
-            'URD Purchase Gross Wt': Number((c.urdPurchaseGross || 0).toFixed(3)),
-            'Total Sold Qty': Number(c.soldWt.toFixed(3)),
-            'Total Available Qty': Number(c.availableWt.toFixed(3)),
+            Category: c.category,
+            'Purchase Gross Wt': Number(c.purchaseOnlyGross.toFixed(3)),
+            'Purchase Available Wt': Number(c.purchaseAvailable.toFixed(3)),
+            'Purchase Sold Wt': Number(c.purchaseSold.toFixed(3)),
+            'Purchase Other Status Wt': Number(c.purchaseOther.toFixed(3)),
+            'Manufacturing Gross Wt': Number(c.manufacturingGross.toFixed(3)),
+            'Manufacturing Available Wt': Number(c.manufacturingAvailable.toFixed(3)),
+            'Manufacturing Sold Wt': Number(c.manufacturingSold.toFixed(3)),
+            'Manufacturing Other Status Wt': Number(c.manufacturingOther.toFixed(3)),
+            'URD Purchase Gross Wt': Number(c.urdPurchaseGross.toFixed(3)),
+            'Total Gross Wt': Number(c.purchaseGross.toFixed(3)),
+            'Total Sold Wt': Number(c.soldWt.toFixed(3)),
+            'Total Available Wt': Number(c.availableWt.toFixed(3)),
         }));
 
-        const summary = report.flatMap((c) =>
+        const itemSummary = report.flatMap((c) =>
             c.items.map((item) => ({
-                'Category': c.category,
-                'Item': item.name,
+                Category: c.category,
+                Item: item.name,
                 'Total Qty': item.qty,
                 'Gross Weight': Number(item.gross.toFixed(3)),
                 'Stone Weight': Number(item.stone.toFixed(3)),
@@ -246,44 +412,123 @@ const Categorybyitem = () => {
             }))
         );
 
+        const tagDetails = report.flatMap((c) => [
+            ...(c.purchaseRows || []).map((row) => ({
+                Category: c.category,
+                Source: row.Source || '',
+                Status: row.Status || '',
+                'Opening Tag ID': row.opentag_id || '',
+                'Tag ID': row.tag_id || '',
+                Barcode: row.PCode_BarCode || '',
+                'Product Name': row.product_Name || row.product_name || '',
+                'Sub Category': row.sub_category || '',
+                'Stock Point': row.Stock_Point || '',
+                Invoice: row.invoice || '',
+                'Account Name': row.account_name || '',
+                Date: formatDate(row.date),
+                Qty: number(row.pcs),
+                'Gross Weight': number(row.Gross_Weight),
+                'Stone Weight': number(row.Stones_Weight),
+                'Net Weight': number(row.Weight_BW),
+                'Wastage Weight': number(row.WastageWeight),
+                'Total Weight AW': number(row.TotalWeight_AW),
+            })),
+            ...(c.manufacturingRows || []).map((row) => ({
+                Category: c.category,
+                Source: row.Source || '',
+                Status: row.Status || '',
+                'Opening Tag ID': row.opentag_id || '',
+                'Tag ID': row.tag_id || '',
+                Barcode: row.PCode_BarCode || '',
+                'Product Name': row.product_Name || row.product_name || '',
+                'Sub Category': row.sub_category || '',
+                'Stock Point': row.Stock_Point || '',
+                Invoice: row.invoice || '',
+                'Account Name': row.account_name || '',
+                Date: formatDate(row.date),
+                Qty: number(row.pcs),
+                'Gross Weight': number(row.Gross_Weight),
+                'Stone Weight': number(row.Stones_Weight),
+                'Net Weight': number(row.Weight_BW),
+                'Wastage Weight': number(row.WastageWeight),
+                'Total Weight AW': number(row.TotalWeight_AW),
+            })),
+        ]);
+
         const urdDetails = report.flatMap((c) =>
             (c.urdRows || []).map((row) => ({
-                'Category': c.category,
-                'Source': 'URD Purchase',
+                Category: c.category,
+                Source: 'URD Purchase',
                 'URD Purchase No': row.urdpurchase_number || '',
-                'Date': formatDate(row.date),
-                'After Melting Pure Value': Number(row.after_melting_pure_value) || 0,
+                Date: formatDate(row.date),
+                'After Melting Pure Value': number(
+                    row.after_melting_pure_value
+                ),
             }))
         );
 
-        const details = data.map((row) => ({
+        const salesDetails = data.map((row) => ({
             'Invoice No': row.invoice_number || '',
-            'Date': formatDate(row.date),
-            'Category': row.category || 'UNCATEGORIZED',
-            'Item': row.product_name || '',
+            Date: formatDate(row.date),
+            Category: row.category || 'UNCATEGORIZED',
+            Item: row.product_name || '',
             'Metal Type': row.metal_type || '',
-            'Purity': row.purity || '',
-            'Qty': Number(row.qty) || 0,
-            'Gross Weight': Number(row.gross_weight) || 0,
-            'Stone Weight': Number(row.stone_weight) || 0,
-            'Net Weight': Number(row.weight_bw) || 0,
-            'Wastage Weight': Number(row.wastage_weight) || 0,
-            'Total Weight AV': Number(row.total_weight_av) || 0,
+            Purity: row.purity || '',
+            Qty: number(row.qty),
+            'Gross Weight': number(row.gross_weight),
+            'Stone Weight': number(row.stone_weight),
+            'Net Weight': number(row.weight_bw),
+            'Wastage Weight': number(row.wastage_weight),
+            'Total Weight AV': number(row.total_weight_av),
             'Sale Status': row.sale_status || '',
-            'Status': row.status || '',
+            Status: row.status || '',
             'Transaction Status': row.transaction_status || '',
             'Order Status': row.order_status || '',
         }));
 
         const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(categorySummary), 'Category Summary');
-        XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(summary), 'Item Summary');
-        XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(urdDetails), 'URD Purchase Details');
-        XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(details), 'Sales Details');
 
-        const buffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+        XLSX.utils.book_append_sheet(
+            workbook,
+            XLSX.utils.json_to_sheet(categorySummary),
+            'Category Summary'
+        );
+
+        XLSX.utils.book_append_sheet(
+            workbook,
+            XLSX.utils.json_to_sheet(itemSummary),
+            'Item Summary'
+        );
+
+        XLSX.utils.book_append_sheet(
+            workbook,
+            XLSX.utils.json_to_sheet(tagDetails),
+            'Purchase Manufacturing Tags'
+        );
+
+        XLSX.utils.book_append_sheet(
+            workbook,
+            XLSX.utils.json_to_sheet(urdDetails),
+            'URD Purchase Details'
+        );
+
+        XLSX.utils.book_append_sheet(
+            workbook,
+            XLSX.utils.json_to_sheet(salesDetails),
+            'Sales Details'
+        );
+
+        const buffer = XLSX.write(workbook, {
+            bookType: 'xlsx',
+            type: 'array',
+        });
+
         const today = new Date().toLocaleDateString('en-CA');
-        saveAs(new Blob([buffer]), `Category_Item_Report_${today}.xlsx`);
+
+        saveAs(
+            new Blob([buffer]),
+            `Category_Item_Report_${today}.xlsx`
+        );
     };
 
     const columns = useMemo(() => {
@@ -299,14 +544,21 @@ const Categorybyitem = () => {
                 id: 'expander',
                 Cell: ({ row }) => (
                     <span {...row.getToggleRowExpandedProps()}>
-                        {row.isExpanded ? <FaChevronDown /> : <FaChevronRight />}
+                        {row.isExpanded ? (
+                            <FaChevronDown />
+                        ) : (
+                            <FaChevronRight />
+                        )}
                     </span>
                 ),
             },
-            { Header: 'Category', accessor: 'category' },
+            {
+                Header: 'Category',
+                accessor: 'category',
+            },
             weight('Total Gross Wt (g)', 'purchaseGross'),
-            weight('Total Sold Qty (g)', 'soldWt'),
-            weight('Total Available Qty (g)', 'availableWt'),
+            weight('Total Sold Wt (g)', 'soldWt'),
+            weight('Total Available Wt (g)', 'availableWt'),
         ];
     }, []);
 
@@ -314,28 +566,67 @@ const Categorybyitem = () => {
         <Table bordered size="sm" responsive className="mb-0">
             <thead>
                 <tr>
-                    {['Invoice No.', 'Date', 'Metal Type', 'Purity', 'Qty', 'Gross Wt (g)',
-                        'Stone Wt (g)', 'Net Wt (g)', 'Wastage Wt (g)', 'Total Wt AV (g)',
-                        'Sale Status', 'Status', 'Transaction Status', 'Order Status', 'Actions']
-                        .map((h) => <th key={h}>{h}</th>)}
+                    {[
+                        'Invoice No.',
+                        'Date',
+                        'Metal Type',
+                        'Purity',
+                        'Qty',
+                        'Gross Wt (g)',
+                        'Stone Wt (g)',
+                        'Net Wt (g)',
+                        'Wastage Wt (g)',
+                        'Total Wt AV (g)',
+                        'Sale Status',
+                        'Status',
+                        'Transaction Status',
+                        'Order Status',
+                        'Actions',
+                    ].map((h) => (
+                        <th key={h}>{h}</th>
+                    ))}
                 </tr>
             </thead>
+
             <tbody>
                 {rows.map((row, i) => (
-                    <tr key={i}>
+                    <tr key={row.id || `${row.invoice_number}-${i}`}>
                         <td>{row.invoice_number || 'N/A'}</td>
                         <td>{formatDate(row.date)}</td>
                         <td>{row.metal_type || 'N/A'}</td>
                         <td>{row.purity || 'N/A'}</td>
                         <td>{row.qty || 0}</td>
-                        {['gross_weight', 'stone_weight', 'weight_bw', 'wastage_weight', 'total_weight_av']
-                            .map((key) => <td key={key}>{(parseFloat(row[key]) || 0).toFixed(3)}</td>)}
-                        {['sale_status', 'status', 'transaction_status', 'order_status']
-                            .map((key) => <td key={key}>{row[key] || 'N/A'}</td>)}
+
+                        {[
+                            'gross_weight',
+                            'stone_weight',
+                            'weight_bw',
+                            'wastage_weight',
+                            'total_weight_av',
+                        ].map((key) => (
+                            <td key={key}>
+                                {number(row[key]).toFixed(3)}
+                            </td>
+                        ))}
+
+                        {[
+                            'sale_status',
+                            'status',
+                            'transaction_status',
+                            'order_status',
+                        ].map((key) => (
+                            <td key={key}>{row[key] || 'N/A'}</td>
+                        ))}
+
                         <td>
                             <FaEye
-                                style={{ cursor: 'pointer', color: 'green' }}
-                                onClick={() => handleViewDetails(row.invoice_number)}
+                                style={{
+                                    cursor: 'pointer',
+                                    color: 'green',
+                                }}
+                                onClick={() =>
+                                    handleViewDetails(row.invoice_number)
+                                }
                             />
                         </td>
                     </tr>
@@ -344,60 +635,213 @@ const Categorybyitem = () => {
         </Table>
     );
 
+    // Displays every individual opening-tag record.
+    const renderTagRows = (rows) => (
+        <Table bordered size="sm" responsive className="mb-0">
+            <thead>
+                <tr>
+                    {[
+                        'Tag ID',
+                        'Barcode',
+                        'Product',
+                        'Sub Category',
+                        'Source',
+                        'Status',
+                        'Stock Point',
+                        'Invoice',
+                        'Date',
+                        'Qty',
+                        'Gross Wt (g)',
+                        'Stone Wt (g)',
+                        'Net Wt (g)',
+                        'Wastage Wt (g)',
+                        'Total Wt AW (g)',
+                    ].map((heading) => (
+                        <th key={heading}>{heading}</th>
+                    ))}
+                </tr>
+            </thead>
+
+            <tbody>
+                {rows.map((tag, index) => (
+                    <tr key={tag.opentag_id || `${tag.tag_id}-${index}`}>
+                        <td>{tag.tag_id || 'N/A'}</td>
+                        <td>{tag.PCode_BarCode || 'N/A'}</td>
+                        <td>
+                            {tag.product_Name || tag.product_name || 'N/A'}
+                        </td>
+                        <td>{tag.sub_category || 'N/A'}</td>
+                        <td>{tag.Source || 'N/A'}</td>
+                        <td>
+                            <span
+                                className={
+                                    String(tag.Status || '').toLowerCase() === 'available'
+                                        ? 'text-success fw-bold'
+                                        : String(tag.Status || '').toLowerCase() === 'sold'
+                                            ? 'text-danger fw-bold'
+                                            : 'text-warning fw-bold'
+                                }
+                            >
+                                {tag.Status || 'N/A'}
+                            </span>
+                        </td>
+                        <td>{tag.Stock_Point || 'N/A'}</td>
+                        <td>{tag.invoice || 'N/A'}</td>
+                        <td>{formatDate(tag.date)}</td>
+                        <td>{number(tag.pcs)}</td>
+                        <td>{number(tag.Gross_Weight).toFixed(3)}</td>
+                        <td>{number(tag.Stones_Weight).toFixed(3)}</td>
+                        <td>{number(tag.Weight_BW).toFixed(3)}</td>
+                        <td>{number(tag.WastageWeight).toFixed(3)}</td>
+                        <td>{number(tag.TotalWeight_AW).toFixed(3)}</td>
+                    </tr>
+                ))}
+            </tbody>
+        </Table>
+    );
+
     const renderItems = ({ row }) => {
         const category = row.original;
-        const urdRows = category.urdRows || [];
 
         return (
-            <div style={{ padding: '20px', backgroundColor: '#f8f9fa' }}>
-                <Table bordered responsive>
+            <div
+                style={{
+                    padding: '20px',
+                    backgroundColor: '#f8f9fa',
+                }}
+            >
+                <h6 className="mb-2">Purchase Stock</h6>
+
+                {category.purchaseRows?.length ? (
+                    renderTagRows(category.purchaseRows)
+                ) : (
+                    <p className="text-muted">No purchase tag records found.</p>
+                )}
+
+                <div className="mt-3 mb-3">
+                    <strong>Purchase Gross:</strong>{' '}
+                    {category.purchaseOnlyGross.toFixed(3)} g
+                    {' | '}
+                    <strong className="text-success">Available:</strong>{' '}
+                    {category.purchaseAvailable.toFixed(3)} g
+                    {' | '}
+                    <strong className="text-danger">Sold:</strong>{' '}
+                    {category.purchaseSold.toFixed(3)} g
+                    {' | '}
+                    <strong className="text-warning">Other Status:</strong>{' '}
+                    {category.purchaseOther.toFixed(3)} g
+                </div>
+
+                <hr />
+
+                <h6 className="mb-2">Manufacturing Stock</h6>
+
+                {category.manufacturingRows?.length ? (
+                    renderTagRows(category.manufacturingRows)
+                ) : (
+                    <p className="text-muted">
+                        No manufacturing tag records found.
+                    </p>
+                )}
+
+                <div className="mt-3 mb-3">
+                    <strong>Manufacturing Gross:</strong>{' '}
+                    {category.manufacturingGross.toFixed(3)} g
+                    {' | '}
+                    <strong className="text-success">Available:</strong>{' '}
+                    {category.manufacturingAvailable.toFixed(3)} g
+                    {' | '}
+                    <strong className="text-danger">Sold:</strong>{' '}
+                    {category.manufacturingSold.toFixed(3)} g
+                    {' | '}
+                    <strong className="text-warning">Other Status:</strong>{' '}
+                    {category.manufacturingOther.toFixed(3)} g
+                </div>
+
+                <hr />
+
+                <h6 className="mb-2">URD Purchase</h6>
+
+                <Table bordered size="sm" responsive>
                     <thead>
                         <tr>
-                            {['Source', 'Item Name / Ref', 'Date', 'Qty', 'Gross Wt (g)',
-                                'Stone Wt (g)', 'Net Wt (g)', 'Wastage Wt (g)', 'Total Wt AV (g)']
-                                .map((h) => <th key={h}>{h}</th>)}
+                            <th>Source</th>
+                            <th>URD Purchase No.</th>
+                            <th>Date</th>
+                            <th>After Melting Pure Value (g)</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        {category.items.map((item) => {
-                            const key = `${category.category}|${item.name}`;
-                            return (
-                                <React.Fragment key={key}>
-                                    <tr onClick={() => toggleItem(key)} style={{ cursor: 'pointer' }}>
-                                        <td>Purchase / Tag Entry</td>
-                                        <td>
-                                            {openItems[key] ? <FaChevronDown /> : <FaChevronRight />}{' '}
-                                            {item.name}
-                                        </td>
-                                        <td>—</td>
-                                        <td>{item.qty}</td>
-                                        {['gross', 'stone', 'net', 'wastage', 'totalAv']
-                                            .map((k) => <td key={k}>{item[k].toFixed(3)}</td>)}
-                                    </tr>
-                                    {openItems[key] && (
-                                        <tr>
-                                            <td colSpan="9">{renderSales(item.rows)}</td>
-                                        </tr>
-                                    )}
-                                </React.Fragment>
-                            );
-                        })}
 
-                        {urdRows.map((urd, i) => (
-                            <tr key={`urd-${i}`}>
-                                <td>URD Purchase</td>
-                                <td>{urd.urdpurchase_number || 'N/A'}</td>
-                                <td>{formatDate(urd.date)}</td>
-                                <td>—</td>
-                                <td>{(parseFloat(urd.after_melting_pure_value) || 0).toFixed(3)}</td>
-                                <td>—</td>
-                                <td>—</td>
-                                <td>—</td>
-                                <td>—</td>
+                    <tbody>
+                        {(category.urdRows || []).length ? (
+                            category.urdRows.map((urd, i) => (
+                                <tr key={`urd-${i}`}>
+                                    <td>URD Purchase</td>
+                                    <td>
+                                        {urd.urdpurchase_number || 'N/A'}
+                                    </td>
+                                    <td>{formatDate(urd.date)}</td>
+                                    <td>
+                                        {number(
+                                            urd.after_melting_pure_value
+                                        ).toFixed(3)}
+                                    </td>
+                                </tr>
+                            ))
+                        ) : (
+                            <tr>
+                                <td colSpan="4" className="text-center">
+                                    No URD records found.
+                                </td>
                             </tr>
-                        ))}
+                        )}
                     </tbody>
                 </Table>
+
+                <hr />
+
+                <h6 className="mb-2">Sales Details</h6>
+
+                {category.items.length ? (
+                    category.items.map((item) => {
+                        const key = `${category.category}|${item.name}`;
+
+                        return (
+                            <div key={key} className="mb-3">
+                                <div
+                                    onClick={() => toggleItem(key)}
+                                    style={{
+                                        cursor: 'pointer',
+                                        padding: '10px',
+                                        background: '#fff',
+                                        border: '1px solid #dee2e6',
+                                    }}
+                                >
+                                    {openItems[key] ? (
+                                        <FaChevronDown />
+                                    ) : (
+                                        <FaChevronRight />
+                                    )}{' '}
+                                    <strong>{item.name}</strong>
+                                    <span className="ms-3">
+                                        Qty: {item.qty}
+                                    </span>
+                                    <span className="ms-3">
+                                        Gross: {item.gross.toFixed(3)} g
+                                    </span>
+                                </div>
+
+                                {openItems[key] && (
+                                    <div className="mt-2">
+                                        {renderSales(item.rows)}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })
+                ) : (
+                    <p className="text-muted">No sales records found.</p>
+                )}
             </div>
         );
     };
@@ -408,6 +852,7 @@ const Categorybyitem = () => {
                 <Row className="mb-3">
                     <Col className="d-flex justify-content-between align-items-center">
                         <h3>Category Wise Report</h3>
+
                         <Button
                             variant="success"
                             onClick={handleDownloadExcel}
@@ -422,31 +867,44 @@ const Categorybyitem = () => {
 
                 {purchaseError && (
                     <p className="text-danger">
-                        Purchase details could not be loaded, so purchase totals are not correct. Please refresh.
+                        Purchase and opening-tag details could not be loaded.
+                        Please refresh.
                     </p>
                 )}
 
                 {urdPurchaseError && (
                     <p className="text-danger">
-                        URD purchase details could not be loaded, so URD stock totals are not included. Please refresh.
+                        URD purchase details could not be loaded, so URD stock
+                        totals are not included. Please refresh.
                     </p>
                 )}
 
                 {loading ? (
                     <p>Loading...</p>
                 ) : (
-                    <DataTable columns={columns} data={report} renderRowSubComponent={renderItems} />
+                    <DataTable
+                        columns={columns}
+                        data={report}
+                        renderRowSubComponent={renderItems}
+                    />
                 )}
             </div>
 
-            <Modal show={!!invoice} onHide={() => setInvoice(null)} size="xl" className="m-auto">
+            <Modal
+                show={!!invoice}
+                onHide={() => setInvoice(null)}
+                size="xl"
+                className="m-auto"
+            >
                 <Modal.Header closeButton>
                     <Modal.Title>Invoice Details</Modal.Title>
                 </Modal.Header>
+
                 <Modal.Body style={{ fontSize: '13px' }}>
                     {invoice && (
                         <>
                             <h5>Customer Info</h5>
+
                             <Table bordered>
                                 <tbody>
                                     {[
@@ -460,37 +918,78 @@ const Categorybyitem = () => {
                                     ].map(([label, key]) => (
                                         <tr key={key}>
                                             <td>{label}</td>
-                                            <td>{invoice.uniqueData[key]}</td>
+                                            <td>
+                                                {invoice.uniqueData?.[key] || 'N/A'}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>
                             </Table>
 
                             <h5>Products</h5>
-                            <Table bordered responsive style={{ whiteSpace: 'nowrap' }}>
+
+                            <Table
+                                bordered
+                                responsive
+                                style={{ whiteSpace: 'nowrap' }}
+                            >
                                 <thead>
                                     <tr>
-                                        {['BarCode', 'Product Name', 'Category', 'Metal', 'Purity', 'Gross Wt',
-                                            'Stone Wt', 'W.Wt', 'Total Wt', 'Qty', 'Total Price']
-                                            .map((h) => <th key={h}>{h}</th>)}
+                                        {[
+                                            'BarCode',
+                                            'Product Name',
+                                            'Category',
+                                            'Metal',
+                                            'Purity',
+                                            'Gross Wt',
+                                            'Stone Wt',
+                                            'W.Wt',
+                                            'Total Wt',
+                                            'Qty',
+                                            'Total Price',
+                                        ].map((h) => (
+                                            <th key={h}>{h}</th>
+                                        ))}
                                     </tr>
                                 </thead>
+
                                 <tbody>
-                                    {invoice.repeatedData.map((product, i) => (
-                                        <tr key={i}>
-                                            {['code', 'product_name', 'category', 'metal_type', 'purity',
-                                                'gross_weight', 'stone_weight', 'wastage_weight',
-                                                'total_weight_av', 'qty', 'total_price']
-                                                .map((key) => <td key={key}>{product[key]}</td>)}
-                                        </tr>
-                                    ))}
+                                    {(invoice.repeatedData || []).map(
+                                        (product, i) => (
+                                            <tr key={i}>
+                                                {[
+                                                    'code',
+                                                    'product_name',
+                                                    'category',
+                                                    'metal_type',
+                                                    'purity',
+                                                    'gross_weight',
+                                                    'stone_weight',
+                                                    'wastage_weight',
+                                                    'total_weight_av',
+                                                    'qty',
+                                                    'total_price',
+                                                ].map((key) => (
+                                                    <td key={key}>
+                                                        {product[key] ?? 'N/A'}
+                                                    </td>
+                                                ))}
+                                            </tr>
+                                        )
+                                    )}
                                 </tbody>
                             </Table>
                         </>
                     )}
                 </Modal.Body>
+
                 <Modal.Footer>
-                    <Button variant="secondary" onClick={() => setInvoice(null)}>Close</Button>
+                    <Button
+                        variant="secondary"
+                        onClick={() => setInvoice(null)}
+                    >
+                        Close
+                    </Button>
                 </Modal.Footer>
             </Modal>
         </div>
