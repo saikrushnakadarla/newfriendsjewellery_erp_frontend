@@ -5,7 +5,7 @@ import { Button, Row, Col, Modal } from "react-bootstrap";
 import baseURL from "../../../../Url/NodeBaseURL";
 import axios from "axios";
 import InputField from "../../../Pages/InputField/InputField";
-import { FaTrash, FaEdit } from "react-icons/fa";
+import { FaTrash, FaEdit, FaFire } from "react-icons/fa";
 import "./URDPurchasetable.css";
 import usePermission from "../../../../Components/hooks/usePermissions";
 
@@ -18,6 +18,7 @@ const URDPurchaseTable = () => {
   const initialSearchValue = location.state?.mobile || "";
   const [purityOptions, setPurityOptions] = useState([]);
   const [metalOptions, setMetalOptions] = useState([]);
+  const [showMeltingModal, setShowMeltingModal] = useState(false);
   const [rates, setRates] = useState({
     rate_24crt: "",
     rate_22crt: "",
@@ -66,7 +67,25 @@ const URDPurchaseTable = () => {
     remarks: "",
     rate: 0,
     total_amount: 0,
+
   });
+
+
+  const [meltingData, setMeltingData] = useState({
+    urdpurchase_number: "",
+    product_name: "",
+    metal: "",
+    purity: "",
+    gross: 0,
+    dust: 0,
+    ml_percent: 0,
+    eqt_wt: 0,
+    rate: 0,
+    total_amount: 0,
+    after_melting_pure_value: "",
+    category: "",
+  });
+  const [products, setProducts] = useState([]);
 
   useEffect(() => {
     if (mobile) {
@@ -82,50 +101,70 @@ const URDPurchaseTable = () => {
     return `${day}/${month}/${year}`;
   };
 
-  const fetchUrdPurchases = async () => {
-    try {
-      const response = await fetch(`${baseURL}/get-purchases`);
-      const result = await response.json();
+ const fetchUrdPurchases = async () => {
+  try {
+    const response = await fetch(`${baseURL}/get-purchases`);
+    const result = await response.json();
 
-      if (response.ok) {
-        const formattedData = result.map((purchase) => ({
-          customer_id: purchase.customer_id,
-          account_name: purchase.account_name,
-          mobile: purchase.mobile,
-          email: purchase.email,
-          address1: purchase.address1,
-          address2: purchase.address2,
-          city: purchase.city,
-          state: purchase.state,
-          state_code: purchase.state_code,
-          aadhar_card: purchase.aadhar_card,
-          gst_in: purchase.gst_in,
-          pan_card: purchase.pan_card,
-          date: formatDate(purchase.date),
-          urdpurchase_number: purchase.urdpurchase_number,
-          product_id: purchase.product_id,
-          product_name: purchase.product_name,
-          metal: purchase.metal,
-          purity: purchase.purity,
-          hsn_code: purchase.hsn_code,
-          gross: purchase.gross,
-          dust: purchase.dust,
-          touch_percent: purchase.touch_percent,
-          ml_percent: purchase.ml_percent,
-          eqt_wt: purchase.eqt_wt,
-          remarks: purchase.remarks,
-          rate: purchase.rate,
-          total_amount: purchase.total_amount,
-        }));
+    if (response.ok) {
+      const formattedData = result.map((purchase) => ({
+        customer_id: purchase.customer_id,
+        account_name: purchase.account_name,
+        mobile: purchase.mobile,
+        email: purchase.email,
+        address1: purchase.address1,
+        address2: purchase.address2,
+        city: purchase.city,
+        state: purchase.state,
+        state_code: purchase.state_code,
+        aadhar_card: purchase.aadhar_card,
+        gst_in: purchase.gst_in,
+        pan_card: purchase.pan_card,
+        date: formatDate(purchase.date),
+        urdpurchase_number: purchase.urdpurchase_number,
+        product_id: purchase.product_id,
+        product_name: purchase.product_name,
+        metal: purchase.metal,
+        purity: purchase.purity,
+        hsn_code: purchase.hsn_code,
+        gross: purchase.gross,
+        dust: purchase.dust,
+        touch_percent: purchase.touch_percent,
+        ml_percent: purchase.ml_percent,
+        eqt_wt: purchase.eqt_wt,
+        remarks: purchase.remarks,
+        rate: purchase.rate,
+        total_amount: purchase.total_amount,
+        // ✅ NEW: map the two melting columns
+        after_melting_pure_value: purchase.after_melting_pure_value ?? "",
+        category: purchase.category ?? "",
+      }));
 
-        setData(formattedData);
-      } else {
-        console.error("Failed to fetch data:", result.message);
-      }
-    } catch (error) {
-      console.error("Error fetching URD purchases:", error);
+      setData(formattedData);
+    } else {
+      console.error("Failed to fetch data:", result.message);
     }
-  };
+  } catch (error) {
+    console.error("Error fetching URD purchases:", error);
+  }
+};
+
+  useEffect(() => {
+    const fetchProducts = async () => {
+      try {
+        const response = await fetch(`${baseURL}/get/products`);
+        if (!response.ok) {
+          throw new Error("Failed to fetch products");
+        }
+        const result = await response.json();
+        setProducts(result);
+      } catch (error) {
+        console.error("Error fetching categories:", error);
+      }
+    };
+
+    fetchProducts();
+  }, []);
 
   useEffect(() => {
     fetchUrdPurchases();
@@ -269,12 +308,12 @@ const URDPurchaseTable = () => {
     const currentRate = normalizedPurity.includes("24")
       ? rates.rate_24crt
       : normalizedPurity.includes("22")
-      ? rates.rate_22crt
-      : normalizedPurity.includes("18")
-      ? rates.rate_18crt
-      : normalizedPurity.includes("16")
-      ? rates.rate_16crt
-      : 0;
+        ? rates.rate_22crt
+        : normalizedPurity.includes("18")
+          ? rates.rate_18crt
+          : normalizedPurity.includes("16")
+            ? rates.rate_16crt
+            : 0;
 
     setProductDetails((prevDetails) => ({ ...prevDetails, rate: currentRate }));
   }, [productDetails.purity, productDetails.metal, rates]);
@@ -319,6 +358,68 @@ const URDPurchaseTable = () => {
 
       return updatedDetails;
     });
+  };
+
+  const handleMelting = (row) => {
+    if (!canEdit) return;
+    setMeltingData({
+      urdpurchase_number: row.urdpurchase_number,
+      product_name: row.product_name,
+      metal: row.metal,
+      purity: row.purity,
+      gross: row.gross,
+      dust: row.dust,
+      ml_percent: row.ml_percent,
+      eqt_wt: row.eqt_wt,
+      rate: row.rate,
+      total_amount: row.total_amount,
+      after_melting_pure_value: row.after_melting_pure_value || "",
+      category: row.category || "",
+    });
+    setShowMeltingModal(true);
+  };
+
+  const handleMeltingInputChange = (e) => {
+    const { name, value } = e.target;
+    setMeltingData((prev) => ({
+      ...prev,
+      [name]: value,
+    }));
+  };
+
+
+
+  const handleSaveMelting = async () => {
+    if (!canEdit) return;
+
+    if (!meltingData.after_melting_pure_value || !meltingData.category) {
+      alert("Please enter After Melting Pure Value and select Category.");
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `${baseURL}/api/urd-purchase/melting/${meltingData.urdpurchase_number}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            after_melting_pure_value: meltingData.after_melting_pure_value,
+            category: meltingData.category,
+          }),
+        }
+      );
+
+      if (response.ok) {
+        setShowMeltingModal(false);
+        alert("Melting details saved successfully.");
+        fetchUrdPurchases();
+      } else {
+        console.error("Failed to save melting details:", await response.json());
+      }
+    } catch (error) {
+      console.error("Error saving melting details:", error);
+    }
   };
 
   const calculateNetWeight = ({
@@ -439,14 +540,26 @@ const URDPurchaseTable = () => {
       { Header: "Net Weight", accessor: "eqt_wt" },
       { Header: "Rate", accessor: "rate" },
       { Header: "Total Amount", accessor: "total_amount" },
+      { Header: "After Melting Pure Value", accessor: "after_melting_pure_value" },
+      { Header: "Category", accessor: "category" },
     ];
 
-    // Add Actions column only if edit or delete is allowed
     if (canEdit || canDelete) {
       baseColumns.push({
         Header: "Actions",
         Cell: ({ row }) => (
           <>
+            {canEdit && (
+              <FaFire
+                style={{
+                  cursor: "pointer",
+                  marginLeft: 10,
+                  color: "orange",
+                }}
+                title="Melting"
+                onClick={() => handleMelting(row.original)}
+              />
+            )}
             {canEdit && (
               <FaEdit
                 style={{
@@ -640,6 +753,135 @@ const URDPurchaseTable = () => {
             {canEdit && (
               <Button variant="primary" onClick={handleSaveEdit}>
                 Save Changes
+              </Button>
+            )}
+          </Modal.Footer>
+        </Modal>
+
+
+        {/* Melting Modal */}
+        <Modal
+          show={showMeltingModal}
+          onHide={() => setShowMeltingModal(false)}
+          dialogClassName="custom-modal-width"
+        >
+          <Modal.Header closeButton>
+            <Modal.Title>Melting Details - {meltingData.urdpurchase_number}</Modal.Title>
+          </Modal.Header>
+          <Modal.Body style={{ backgroundColor: "rgba(163, 110, 41, 0.08)" }}>
+            <Row>
+              <Col xs={12} md={4}>
+                <InputField
+                  label="Product"
+                  name="product_name"
+                  value={meltingData.product_name}
+                  onChange={handleMeltingInputChange}
+                  readOnly
+                />
+              </Col>
+              <Col xs={12} md={4}>
+                <InputField
+                  label="Metal"
+                  name="metal"
+                  value={meltingData.metal}
+                  onChange={handleMeltingInputChange}
+                  readOnly
+                />
+              </Col>
+              <Col xs={12} md={4}>
+                <InputField
+                  label="Purity"
+                  name="purity"
+                  value={meltingData.purity}
+                  onChange={handleMeltingInputChange}
+                  readOnly
+                />
+              </Col>
+              <Col xs={12} md={4}>
+                <InputField
+                  label="Gross"
+                  name="gross"
+                  value={meltingData.gross}
+                  onChange={handleMeltingInputChange}
+                  readOnly
+                />
+              </Col>
+              <Col xs={12} md={4}>
+                <InputField
+                  label="Dust"
+                  name="dust"
+                  value={meltingData.dust}
+                  onChange={handleMeltingInputChange}
+                  readOnly
+                />
+              </Col>
+              <Col xs={12} md={4}>
+                <InputField
+                  label="ML %"
+                  name="ml_percent"
+                  value={meltingData.ml_percent}
+                  onChange={handleMeltingInputChange}
+                  readOnly
+                />
+              </Col>
+              <Col xs={12} md={4}>
+                <InputField
+                  label="Net WT"
+                  name="eqt_wt"
+                  value={meltingData.eqt_wt}
+                  onChange={handleMeltingInputChange}
+                  readOnly
+                />
+              </Col>
+              <Col xs={12} md={4}>
+                <InputField
+                  label="Rate"
+                  name="rate"
+                  value={meltingData.rate}
+                  onChange={handleMeltingInputChange}
+                  readOnly
+                />
+              </Col>
+              <Col xs={12} md={4}>
+                <InputField
+                  label="Amount"
+                  name="total_amount"
+                  value={meltingData.total_amount}
+                  onChange={handleMeltingInputChange}
+                  readOnly
+                />
+              </Col>
+              <Col xs={12} md={4}>
+                <InputField
+                  label="After Melting Pure Value"
+                  type="number"
+                  name="after_melting_pure_value"
+                  value={meltingData.after_melting_pure_value}
+                  onChange={handleMeltingInputChange}
+                />
+              </Col>
+              <Col xs={12} md={4}>
+                <InputField
+                  label="Category"
+                  type="select"
+                  name="category"
+                  value={meltingData.category}
+                  onChange={handleMeltingInputChange}
+                  options={products.map((product) => ({
+                    value: product.product_name || product.name || product.category,
+                    label: product.product_name || product.name || product.category,
+                  }))}
+                />
+              </Col>
+            </Row>
+          </Modal.Body>
+          <Modal.Footer>
+            <Button variant="secondary" onClick={() => setShowMeltingModal(false)}>
+              Cancel
+            </Button>
+            {canEdit && (
+              <Button variant="primary" onClick={handleSaveMelting}>
+                Save Melting Details
               </Button>
             )}
           </Modal.Footer>

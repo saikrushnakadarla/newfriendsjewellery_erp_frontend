@@ -167,9 +167,11 @@ const ProductDetails = ({
         <Row>
           {field(2, "Category", "category", { type: "select", options: categoryOptions })}
           {barcodeField(2, "Barcode")}
-          {field(2, "Item Name", "product_name", {
+          {/* {field(2, "Item Name", "product_name", {
             type: "select", options: subcategoryOptions, allowCustomInput: true,
-          })}
+          })} */} 
+
+          {field(2, "Item Name", "product_name")}
           {field(2, "Purity", "purity", { type: "select", options: purityOptions })}
           {field(2, "Gross Wt (Given)", "gross_weight")}
           {field(1, "Stone Wt", "stone_weight")}

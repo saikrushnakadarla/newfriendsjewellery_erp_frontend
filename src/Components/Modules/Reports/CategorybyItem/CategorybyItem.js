@@ -66,27 +66,71 @@ const buildPurchaseTotals = (lines, tags, normalSold) => {
     return totals;
 };
 
+// Sums after_melting_pure_value from URD purchases, grouped by normalized category.
+// Rows with null/blank category or null after_melting_pure_value are ignored.
+const buildUrdPurchaseTotals = (urdRows) => {
+    const totals = {};
+
+    (urdRows || []).forEach((row) => {
+        const key = categoryKey(row.category);
+        if (!row.category) return; // skip rows without a category
+        const value = parseFloat(row.after_melting_pure_value);
+        if (!Number.isFinite(value)) return; // skip null / non-numeric
+
+        if (!totals[key]) {
+            totals[key] = {
+                name: (row.category || '').trim(),
+                urdPurchaseGross: 0,
+                rows: [],
+            };
+        }
+
+        totals[key].urdPurchaseGross += value;
+        totals[key].rows.push(row);
+    });
+
+    return totals;
+};
+
 // Category -> items (product names) -> sale rows
-const buildReport = (rows, purchaseTotals) => {
+// urdPurchaseTotals is merged into purchaseGross so Total Gross Wt includes URD stock.
+const buildReport = (rows, purchaseTotals, urdPurchaseTotals) => {
     const salesByCategory = groupBy(rows, (row) => categoryKey(row.category));
-    const keys = new Set([...Object.keys(salesByCategory), ...Object.keys(purchaseTotals)]);
+    const keys = new Set([
+        ...Object.keys(salesByCategory),
+        ...Object.keys(purchaseTotals),
+        ...Object.keys(urdPurchaseTotals),
+    ]);
 
     return [...keys]
         .map((key) => {
             const categoryRows = salesByCategory[key] || [];
             const purchase = purchaseTotals[key] || { name: '', purchaseGross: 0, soldWt: 0 };
+            const urd = urdPurchaseTotals[key] || { name: '', urdPurchaseGross: 0, rows: [] };
+
+            const combinedGross = purchase.purchaseGross + urd.urdPurchaseGross;
+
+            // Item rows: purchase/tag stock + a synthetic URD row so the table
+            // total row sums purchase gross and URD value together.
+            const items = Object.entries(
+                groupBy(categoryRows, (row) => (row.product_name || '').trim() || 'UNNAMED ITEM')
+            )
+                .map(([name, itemRows]) => ({ name, rows: itemRows, ...totalsOf(itemRows) }))
+                .sort((a, b) => b.qty - a.qty);
 
             return {
-                category: purchase.name || (categoryRows[0]?.category || '').trim() || 'UNCATEGORIZED',
+                category:
+                    purchase.name ||
+                    urd.name ||
+                    (categoryRows[0]?.category || '').trim() ||
+                    'UNCATEGORIZED',
                 ...totalsOf(categoryRows),
-                purchaseGross: purchase.purchaseGross,
+                purchaseGross: combinedGross,
+                urdPurchaseGross: urd.urdPurchaseGross,
+                urdRows: urd.rows,
                 soldWt: purchase.soldWt,
-                availableWt: Math.max(0, purchase.purchaseGross - purchase.soldWt),
-                items: Object.entries(
-                    groupBy(categoryRows, (row) => (row.product_name || '').trim() || 'UNNAMED ITEM')
-                )
-                    .map(([name, itemRows]) => ({ name, rows: itemRows, ...totalsOf(itemRows) }))
-                    .sort((a, b) => b.qty - a.qty),
+                availableWt: Math.max(0, combinedGross - purchase.soldWt),
+                items,
             };
         })
         .sort((a, b) => b.qty - a.qty);
@@ -111,10 +155,17 @@ const fetchPurchaseTotals = async () => {
     );
 };
 
+const fetchUrdPurchaseTotals = async () => {
+    const response = await axios.get(`${baseURL}/get-purchases`);
+    return buildUrdPurchaseTotals(response.data || []);
+};
+
 const Categorybyitem = () => {
     const [data, setData] = useState([]);
     const [purchaseTotals, setPurchaseTotals] = useState({});
+    const [urdPurchaseTotals, setUrdPurchaseTotals] = useState({});
     const [purchaseError, setPurchaseError] = useState(false);
+    const [urdPurchaseError, setUrdPurchaseError] = useState(false);
     const [loading, setLoading] = useState(true);
     const [openItems, setOpenItems] = useState({});
     const [invoice, setInvoice] = useState(null);
@@ -141,10 +192,23 @@ const Categorybyitem = () => {
             }
         };
 
-        Promise.all([fetchSales(), fetchPurchases()]).finally(() => setLoading(false));
+        const fetchUrdPurchases = async () => {
+            try {
+                setUrdPurchaseTotals(await fetchUrdPurchaseTotals());
+            } catch (error) {
+                console.error('Error fetching URD purchase details:', error);
+                setUrdPurchaseError(true);
+            }
+        };
+
+        Promise.all([fetchSales(), fetchPurchases(), fetchUrdPurchases()])
+            .finally(() => setLoading(false));
     }, []);
 
-    const report = useMemo(() => buildReport(data, purchaseTotals), [data, purchaseTotals]);
+    const report = useMemo(
+        () => buildReport(data, purchaseTotals, urdPurchaseTotals),
+        [data, purchaseTotals, urdPurchaseTotals]
+    );
 
     const handleViewDetails = async (invoiceNumber) => {
         try {
@@ -164,6 +228,7 @@ const Categorybyitem = () => {
         const categorySummary = report.map((c) => ({
             'Category': c.category,
             'Purchase Gross Wt': Number(c.purchaseGross.toFixed(3)),
+            'URD Purchase Gross Wt': Number((c.urdPurchaseGross || 0).toFixed(3)),
             'Total Sold Qty': Number(c.soldWt.toFixed(3)),
             'Total Available Qty': Number(c.availableWt.toFixed(3)),
         }));
@@ -178,6 +243,16 @@ const Categorybyitem = () => {
                 'Net Weight': Number(item.net.toFixed(3)),
                 'Wastage Weight': Number(item.wastage.toFixed(3)),
                 'Total Weight AV': Number(item.totalAv.toFixed(3)),
+            }))
+        );
+
+        const urdDetails = report.flatMap((c) =>
+            (c.urdRows || []).map((row) => ({
+                'Category': c.category,
+                'Source': 'URD Purchase',
+                'URD Purchase No': row.urdpurchase_number || '',
+                'Date': formatDate(row.date),
+                'After Melting Pure Value': Number(row.after_melting_pure_value) || 0,
             }))
         );
 
@@ -203,6 +278,7 @@ const Categorybyitem = () => {
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(categorySummary), 'Category Summary');
         XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(summary), 'Item Summary');
+        XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(urdDetails), 'URD Purchase Details');
         XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(details), 'Sales Details');
 
         const buffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
@@ -214,7 +290,7 @@ const Categorybyitem = () => {
         const weight = (header, accessor) => ({
             Header: header,
             accessor,
-            Cell: ({ value }) => value.toFixed(3),
+            Cell: ({ value }) => (Number(value) || 0).toFixed(3),
         });
 
         return [
@@ -231,12 +307,6 @@ const Categorybyitem = () => {
             weight('Total Gross Wt (g)', 'purchaseGross'),
             weight('Total Sold Qty (g)', 'soldWt'),
             weight('Total Available Qty (g)', 'availableWt'),
-            // { Header: 'Different Items', id: 'item_count', accessor: (row) => row.items.length },
-            // { Header: 'Sold Pcs', accessor: 'qty' },
-            // weight('Sold Items Gross Wt (g)', 'gross'),
-            // weight('Sold Items Net Wt (g)', 'net'),
-            // weight('Sold Items Wastage Wt (g)', 'wastage'),
-            // weight('Sold Items Stone Wt (g)', 'stone'),
         ];
     }, []);
 
@@ -276,14 +346,15 @@ const Categorybyitem = () => {
 
     const renderItems = ({ row }) => {
         const category = row.original;
+        const urdRows = category.urdRows || [];
 
         return (
             <div style={{ padding: '20px', backgroundColor: '#f8f9fa' }}>
                 <Table bordered responsive>
                     <thead>
                         <tr>
-                            {['Item Name', 'Qty', 'Gross Wt (g)', 'Stone Wt (g)',
-                                'Net Wt (g)', 'Wastage Wt (g)', 'Total Wt AV (g)']
+                            {['Source', 'Item Name / Ref', 'Date', 'Qty', 'Gross Wt (g)',
+                                'Stone Wt (g)', 'Net Wt (g)', 'Wastage Wt (g)', 'Total Wt AV (g)']
                                 .map((h) => <th key={h}>{h}</th>)}
                         </tr>
                     </thead>
@@ -293,28 +364,38 @@ const Categorybyitem = () => {
                             return (
                                 <React.Fragment key={key}>
                                     <tr onClick={() => toggleItem(key)} style={{ cursor: 'pointer' }}>
+                                        <td>Purchase / Tag Entry</td>
                                         <td>
                                             {openItems[key] ? <FaChevronDown /> : <FaChevronRight />}{' '}
                                             {item.name}
                                         </td>
+                                        <td>—</td>
                                         <td>{item.qty}</td>
                                         {['gross', 'stone', 'net', 'wastage', 'totalAv']
                                             .map((k) => <td key={k}>{item[k].toFixed(3)}</td>)}
                                     </tr>
                                     {openItems[key] && (
                                         <tr>
-                                            <td colSpan="7">{renderSales(item.rows)}</td>
+                                            <td colSpan="9">{renderSales(item.rows)}</td>
                                         </tr>
                                     )}
                                 </React.Fragment>
                             );
                         })}
-                        <tr style={{ fontWeight: 'bold' }}>
-                            <td className="text-end">Total</td>
-                            <td>{category.qty}</td>
-                            {['gross', 'stone', 'net', 'wastage', 'totalAv']
-                                .map((k) => <td key={k}>{category[k].toFixed(3)}</td>)}
-                        </tr>
+
+                        {urdRows.map((urd, i) => (
+                            <tr key={`urd-${i}`}>
+                                <td>URD Purchase</td>
+                                <td>{urd.urdpurchase_number || 'N/A'}</td>
+                                <td>{formatDate(urd.date)}</td>
+                                <td>—</td>
+                                <td>{(parseFloat(urd.after_melting_pure_value) || 0).toFixed(3)}</td>
+                                <td>—</td>
+                                <td>—</td>
+                                <td>—</td>
+                                <td>—</td>
+                            </tr>
+                        ))}
                     </tbody>
                 </Table>
             </div>
@@ -342,6 +423,12 @@ const Categorybyitem = () => {
                 {purchaseError && (
                     <p className="text-danger">
                         Purchase details could not be loaded, so purchase totals are not correct. Please refresh.
+                    </p>
+                )}
+
+                {urdPurchaseError && (
+                    <p className="text-danger">
+                        URD purchase details could not be loaded, so URD stock totals are not included. Please refresh.
                     </p>
                 )}
 
