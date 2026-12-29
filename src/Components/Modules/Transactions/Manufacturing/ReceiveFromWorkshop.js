@@ -363,7 +363,7 @@ const ReceiveFromWorkshop = ({ row, canEdit, onClose, onSaved }) => {
                                 }`}
                                 onClick={() => openItem(it)}
                               >
-                                {isReceived(it) ? "View" : "Received"}
+                                {isReceived(it) ? "View" : "Receive"}
                               </button>
                               {iconButton(locked ? lockedTitle : "Edit", "edit", FaEdit, () => startEdit(it), locked)}
                               {iconButton(locked ? lockedTitle : "Delete", "delete", FaTrash, () => deleteItem(it), locked)}

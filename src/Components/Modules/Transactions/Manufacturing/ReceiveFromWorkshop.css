@@ -165,3 +165,86 @@
 @media (max-width: 767px) {
   .rfw-modal .rfw-summary { grid-template-columns: 1fr 1fr; }
 }
+
+
+
+/* ==========================================
+   PREMIUM RECEIVE / VIEW BUTTON
+========================================== */
+
+.rfw-actions .rfw-btn--row {
+  min-width: 112px !important;
+  height: 40px !important;
+  padding: 0 24px !important;
+
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+
+  border: 1px solid #a87935 !important;
+  border-radius: 8px !important;
+
+  background: linear-gradient(
+    135deg,
+    #b88946 0%,
+    #a57432 50%,
+    #916126 100%
+  ) !important;
+
+  color: #ffffff !important;
+
+  font-family: inherit;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.2px;
+
+  line-height: 1 !important;
+  white-space: nowrap;
+
+  box-shadow:
+    0 2px 4px rgba(145, 97, 38, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+
+  cursor: pointer;
+  transition: all 0.22s ease !important;
+}
+
+/* Hover effect */
+.rfw-actions .rfw-btn--row.rfw-btn--primary:hover {
+  background: linear-gradient(
+    135deg,
+    #c69a58 0%,
+    #a87935 100%
+  ) !important;
+
+  border-color: #936323 !important;
+
+  box-shadow: 0 4px 10px rgba(145, 97, 38, 0.25) !important;
+
+  transform: translateY(-1px);
+}
+
+/* Click effect */
+.rfw-actions .rfw-btn--row.rfw-btn--primary:active {
+  transform: translateY(0);
+  box-shadow: 0 1px 3px rgba(145, 97, 38, 0.2) !important;
+}
+
+/* Already received - View button */
+.rfw-actions .rfw-btn--row.rfw-btn--done {
+  background: #edf7f0 !important;
+  color: #247344 !important;
+  border: 1px solid #c4e5ce !important;
+  box-shadow: none !important;
+}
+
+.rfw-actions .rfw-btn--row.rfw-btn--done:hover {
+  background: #dff1e5 !important;
+  border-color: #a8d8b7 !important;
+}
+
+/* Keyboard focus */
+.rfw-actions .rfw-btn--row:focus-visible {
+  outline: 3px solid rgba(184, 137, 70, 0.25);
+  outline-offset: 3px;
+}

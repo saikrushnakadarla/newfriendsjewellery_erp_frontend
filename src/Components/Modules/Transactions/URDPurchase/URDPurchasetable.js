@@ -85,6 +85,7 @@ const URDPurchaseTable = () => {
     total_amount: 0,
     after_melting_pure_value: "",
     category: "",
+    stock_type: "",
   });
   const [products, setProducts] = useState([]);
 
@@ -123,7 +124,7 @@ const URDPurchaseTable = () => {
           pan_card: purchase.pan_card,
           date: formatDate(purchase.date),
           urdpurchase_number: purchase.urdpurchase_number,
-           urdpurchase_id: purchase.urdpurchase_id,
+          urdpurchase_id: purchase.urdpurchase_id,
           product_id: purchase.product_id,
           product_name: purchase.product_name,
           metal: purchase.metal,
@@ -139,18 +140,19 @@ const URDPurchaseTable = () => {
           total_amount: purchase.total_amount,
           after_melting_pure_value: purchase.after_melting_pure_value ?? "",
           category: purchase.category ?? "",
+          stock_type: purchase.stock_type ?? "",
         }));
 
-formattedData.sort((a, b) => {
-  const aId = Number(a.urdpurchase_id) || 0;
-  const bId = Number(b.urdpurchase_id) || 0;
-  if (bId !== aId) return bId - aId;
-  // fallback: numeric suffix of urdpurchase_number
-  const aNum = parseInt(String(a.urdpurchase_number).replace(/\D/g, ""), 10) || 0;
-  const bNum = parseInt(String(b.urdpurchase_number).replace(/\D/g, ""), 10) || 0;
-  return bNum - aNum;
-});
-        
+        formattedData.sort((a, b) => {
+          const aId = Number(a.urdpurchase_id) || 0;
+          const bId = Number(b.urdpurchase_id) || 0;
+          if (bId !== aId) return bId - aId;
+          // fallback: numeric suffix of urdpurchase_number
+          const aNum = parseInt(String(a.urdpurchase_number).replace(/\D/g, ""), 10) || 0;
+          const bNum = parseInt(String(b.urdpurchase_number).replace(/\D/g, ""), 10) || 0;
+          return bNum - aNum;
+        });
+
         setData(formattedData);
       } else {
         console.error("Failed to fetch data:", result.message);
@@ -388,7 +390,7 @@ formattedData.sort((a, b) => {
     });
   };
 
-  const handleMelting = (row) => {
+   const handleMelting = (row) => {
     if (!canEdit) return;
     setMeltingData({
       urdpurchase_number: row.urdpurchase_number,
@@ -403,6 +405,7 @@ formattedData.sort((a, b) => {
       total_amount: row.total_amount,
       after_melting_pure_value: row.after_melting_pure_value || "",
       category: row.category || "",
+      stock_type: row.stock_type || "",
     });
     setShowMeltingModal(true);
   };
@@ -415,11 +418,18 @@ formattedData.sort((a, b) => {
     }));
   };
 
-  const handleSaveMelting = async () => {
+    const handleSaveMelting = async () => {
     if (!canEdit) return;
 
     if (!meltingData.after_melting_pure_value || !meltingData.category) {
       alert("Please enter After Melting Pure Value and select Category.");
+      return;
+    }
+
+    const isGold = meltingData.metal?.toLowerCase() === "gold";
+
+    if (isGold && !meltingData.stock_type) {
+      alert("Please select Stock Type.");
       return;
     }
 
@@ -432,6 +442,7 @@ formattedData.sort((a, b) => {
           body: JSON.stringify({
             after_melting_pure_value: meltingData.after_melting_pure_value,
             category: meltingData.category,
+            stock_type: isGold ? meltingData.stock_type : "",
           }),
         }
       );
@@ -583,6 +594,7 @@ formattedData.sort((a, b) => {
         accessor: "after_melting_pure_value",
       },
       { Header: "Category", accessor: "category" },
+      { Header: "Stock Type", accessor: "stock_type" }
     ];
 
     if (canEdit || canDelete) {
@@ -954,6 +966,21 @@ formattedData.sort((a, b) => {
                   }))}
                 />
               </Col>
+                            {meltingData.metal?.toLowerCase() === "gold" && (
+                <Col xs={12} md={4}>
+                  <InputField
+                    label="Stock Type"
+                    type="select"
+                    name="stock_type"
+                    value={meltingData.stock_type}
+                    onChange={handleMeltingInputChange}
+                    options={[
+                      { value: "Normal Gold", label: "Normal Gold" },
+                      { value: "Gold Ornaments", label: "Gold Ornaments" },
+                    ]}
+                  />
+                </Col>
+              )}
             </Row>
           </Modal.Body>
           <Modal.Footer>

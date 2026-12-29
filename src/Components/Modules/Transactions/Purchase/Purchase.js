@@ -46,6 +46,7 @@ const URDPurchase = () => {
     category: "",
     metal_type: "",
     rbarcode: "",
+    stock_type: "",
     hsn_code: "",
     pcs: "",
     gross_weight: "",
@@ -531,11 +532,16 @@ const URDPurchase = () => {
     localStorage.setItem("tableData", JSON.stringify(tableData));
   }, [tableData]);
 
-  const handleAdd = async (e) => {
+   const handleAdd = async (e) => {
     e.preventDefault();
 
     if (!formData.invoice || formData.invoice.trim() === "") {
       alert("Please fill the invoice field.");
+      return;
+    }
+
+    if (formData.metal_type?.toLowerCase() === "gold" && !formData.stock_type) {
+      alert("Please select Stock Type.");
       return;
     }
 
@@ -563,7 +569,6 @@ const URDPurchase = () => {
 
         // Update the local state
         const storedStones = JSON.parse(localStorage.getItem("stoneDetails")) || [];
-        // const newEntry = { ...formData, tag_id: latestTagId, stoneDetails: storedStones }; 
 
         // Strip header-level fields from the row snapshot so they don't override
         // formData (e.g. bill_date) during save on the backend.
@@ -601,6 +606,7 @@ const URDPurchase = () => {
           category: "",
           metal_type: "",
           rbarcode: "",
+          stock_type: "",
           hsn_code: "",
           pcs: "",
           gross_weight: "",
@@ -1696,7 +1702,7 @@ const URDPurchase = () => {
                   <label style={{ width: "80px", marginTop: "5px", color: "#A26D2B" }} className="form-check-label ms-1">By Fixed</label>
                 </div>
               </Col>
-              <Col xs={12} md={3} className="d-flex align-items-center">
+                           <Col xs={12} md={3} className="d-flex align-items-center">
                 <div style={{ flex: 1 }}>
                   <InputField
                     label="Category"
@@ -1705,6 +1711,7 @@ const URDPurchase = () => {
                     value={formData.category}
                     onChange={(e) => {
                       handleChange("category", e.target.value);
+                      setFormData((prev) => ({ ...prev, stock_type: "" }));
                     }}
                     options={categories.map((category) => ({
                       value: category.value,
@@ -1716,11 +1723,7 @@ const URDPurchase = () => {
                   size={20}
                   color="black"
                   onClick={handleAddCategory}
-                  style={{
-                    marginLeft: "10px",
-                    cursor: "pointer",
-                    marginBottom: "20px",
-                  }}
+                  style={{ marginLeft: "10px", cursor: "pointer", marginBottom: "20px" }}
                 />
               </Col>
               <Col xs={12} md={1}>
@@ -1732,6 +1735,24 @@ const URDPurchase = () => {
                   readOnly
                 />
               </Col>
+              {formData.metal_type?.toLowerCase() === "gold" && (
+                <Col xs={12} md={2}>
+                  <InputField
+                    label="Stock Type"
+                    name="stock_type"
+                    type="select"
+                    value={formData.stock_type || ""}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setFormData((prev) => ({ ...prev, stock_type: value }));
+                    }}
+                    options={[
+                      { value: "Normal Gold", label: "Normal Gold" },
+                      { value: "Gold Ornaments", label: "Gold Ornaments" },
+                    ]}
+                  />
+                </Col>
+              )}
               <Col xs={12} md={2}>
                 <InputField
                   label="HSN Code"
@@ -2124,6 +2145,7 @@ const URDPurchase = () => {
                 <thead style={{ fontSize: "13px" }}>
                   <tr>
                     <th>Category</th>
+                    <th>Stock Type</th>
                     <th>Pcs</th>
                     <th>Gross</th>
                     <th>Stone</th>
@@ -2143,6 +2165,7 @@ const URDPurchase = () => {
                   {tableData.map((data, index) => (
                     <tr key={index}>
                       <td>{data.category}</td>
+                      <td>{data.stock_type || "-"}</td>
                       <td>{data.pcs}</td>
                       <td>{data.gross_weight}</td>
                       <td>{data.stone_weight}</td>

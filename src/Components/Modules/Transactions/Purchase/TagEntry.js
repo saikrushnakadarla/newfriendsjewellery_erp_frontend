@@ -1689,6 +1689,22 @@ const TagEntry = ({ handleCloseTagModal, selectedProduct, fetchBalance }) => {
 
     const [isEditMode, setIsEditMode] = useState(false); // State to toggle form visibility
 
+        // Manufacturing only: auto-fill Gross Wt with the balance weight
+    const autoFilledWt = useRef("");
+
+    useEffect(() => {
+        if (!selectedProduct.getBalance || isEditMode || formData.opentag_id) return;
+
+        // Don't overwrite a weight the user typed
+        if (formData.Gross_Weight !== "" && formData.Gross_Weight !== autoFilledWt.current) return;
+
+        const value = grossWeight > 0 ? Number(grossWeight).toFixed(3) : "";
+        if (value === formData.Gross_Weight) return;
+
+        autoFilledWt.current = value;
+        handleChange("Gross_Weight", value); // also updates Purchase Gross Wt and Wt BW
+    }, [grossWeight, formData.PCode_BarCode]);
+
 const fetchTagData = async () => {
     try {
         const response = await fetch(`${baseURL}/get/opening-tags-entry`);

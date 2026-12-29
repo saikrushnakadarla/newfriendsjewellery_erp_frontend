@@ -7,6 +7,7 @@ import axios from 'axios';
 import baseURL from '../../../../Url/NodeBaseURL';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
+import StockTypeSummary from './StockTypeSummary';
 
 const sum = (rows, key) =>
     rows.reduce((total, row) => total + (parseFloat(row[key]) || 0), 0);
@@ -949,6 +950,9 @@ const Categorybyitem = () => {
                         renderRowSubComponent={renderItems}
                     />
                 )}
+
+                 <StockTypeSummary />
+                 
             </div>
 
             <Modal
