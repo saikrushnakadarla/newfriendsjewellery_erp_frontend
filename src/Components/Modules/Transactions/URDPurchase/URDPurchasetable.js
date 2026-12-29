@@ -5,9 +5,10 @@ import { Button, Row, Col, Modal } from "react-bootstrap";
 import baseURL from "../../../../Url/NodeBaseURL";
 import axios from "axios";
 import InputField from "../../../Pages/InputField/InputField";
-import { FaTrash, FaEdit, FaFire } from "react-icons/fa";
+import { FaTrash, FaEdit, FaFire, FaTag } from "react-icons/fa";
 import "./URDPurchasetable.css";
 import usePermission from "../../../../Components/hooks/usePermissions";
+import URDTagEntry, { URD_SOURCE } from "./URDTagEntry"; // adjust path
 
 const URDPurchaseTable = () => {
   const navigate = useNavigate();
@@ -19,6 +20,9 @@ const URDPurchaseTable = () => {
   const [purityOptions, setPurityOptions] = useState([]);
   const [metalOptions, setMetalOptions] = useState([]);
   const [showMeltingModal, setShowMeltingModal] = useState(false);
+  const [showTagEntryModal, setShowTagEntryModal] = useState(false);
+  const [tagEntryRow, setTagEntryRow] = useState(null);
+  const [taggedInvoices, setTaggedInvoices] = useState(new Set());
   const [rates, setRates] = useState({
     rate_24crt: "",
     rate_22crt: "",
@@ -27,7 +31,6 @@ const URDPurchaseTable = () => {
     rate_silver: "",
   });
 
-  // Role-based permissions for URD Purchase module
   const {
     canView,
     canCreate,
@@ -67,9 +70,7 @@ const URDPurchaseTable = () => {
     remarks: "",
     rate: 0,
     total_amount: 0,
-
   });
-
 
   const [meltingData, setMeltingData] = useState({
     urdpurchase_number: "",
@@ -101,53 +102,79 @@ const URDPurchaseTable = () => {
     return `${day}/${month}/${year}`;
   };
 
- const fetchUrdPurchases = async () => {
-  try {
-    const response = await fetch(`${baseURL}/get-purchases`);
-    const result = await response.json();
+  const fetchUrdPurchases = async () => {
+    try {
+      const response = await fetch(`${baseURL}/get-purchases`);
+      const result = await response.json();
 
-    if (response.ok) {
-      const formattedData = result.map((purchase) => ({
-        customer_id: purchase.customer_id,
-        account_name: purchase.account_name,
-        mobile: purchase.mobile,
-        email: purchase.email,
-        address1: purchase.address1,
-        address2: purchase.address2,
-        city: purchase.city,
-        state: purchase.state,
-        state_code: purchase.state_code,
-        aadhar_card: purchase.aadhar_card,
-        gst_in: purchase.gst_in,
-        pan_card: purchase.pan_card,
-        date: formatDate(purchase.date),
-        urdpurchase_number: purchase.urdpurchase_number,
-        product_id: purchase.product_id,
-        product_name: purchase.product_name,
-        metal: purchase.metal,
-        purity: purchase.purity,
-        hsn_code: purchase.hsn_code,
-        gross: purchase.gross,
-        dust: purchase.dust,
-        touch_percent: purchase.touch_percent,
-        ml_percent: purchase.ml_percent,
-        eqt_wt: purchase.eqt_wt,
-        remarks: purchase.remarks,
-        rate: purchase.rate,
-        total_amount: purchase.total_amount,
-        // ✅ NEW: map the two melting columns
-        after_melting_pure_value: purchase.after_melting_pure_value ?? "",
-        category: purchase.category ?? "",
-      }));
+      if (response.ok) {
+        const formattedData = result.map((purchase) => ({
+          customer_id: purchase.customer_id,
+          account_name: purchase.account_name,
+          mobile: purchase.mobile,
+          email: purchase.email,
+          address1: purchase.address1,
+          address2: purchase.address2,
+          city: purchase.city,
+          state: purchase.state,
+          state_code: purchase.state_code,
+          aadhar_card: purchase.aadhar_card,
+          gst_in: purchase.gst_in,
+          pan_card: purchase.pan_card,
+          date: formatDate(purchase.date),
+          urdpurchase_number: purchase.urdpurchase_number,
+           urdpurchase_id: purchase.urdpurchase_id,
+          product_id: purchase.product_id,
+          product_name: purchase.product_name,
+          metal: purchase.metal,
+          purity: purchase.purity,
+          hsn_code: purchase.hsn_code,
+          gross: purchase.gross,
+          dust: purchase.dust,
+          touch_percent: purchase.touch_percent,
+          ml_percent: purchase.ml_percent,
+          eqt_wt: purchase.eqt_wt,
+          remarks: purchase.remarks,
+          rate: purchase.rate,
+          total_amount: purchase.total_amount,
+          after_melting_pure_value: purchase.after_melting_pure_value ?? "",
+          category: purchase.category ?? "",
+        }));
 
-      setData(formattedData);
-    } else {
-      console.error("Failed to fetch data:", result.message);
+formattedData.sort((a, b) => {
+  const aId = Number(a.urdpurchase_id) || 0;
+  const bId = Number(b.urdpurchase_id) || 0;
+  if (bId !== aId) return bId - aId;
+  // fallback: numeric suffix of urdpurchase_number
+  const aNum = parseInt(String(a.urdpurchase_number).replace(/\D/g, ""), 10) || 0;
+  const bNum = parseInt(String(b.urdpurchase_number).replace(/\D/g, ""), 10) || 0;
+  return bNum - aNum;
+});
+        
+        setData(formattedData);
+      } else {
+        console.error("Failed to fetch data:", result.message);
+      }
+    } catch (error) {
+      console.error("Error fetching URD purchases:", error);
     }
-  } catch (error) {
-    console.error("Error fetching URD purchases:", error);
-  }
-};
+  };
+
+  const fetchTaggedInvoices = async () => {
+    try {
+      const res = await fetch(`${baseURL}/get/opening-tags-entry`);
+      const json = await res.json();
+      const list = json.result || [];
+      const set = new Set(
+        list
+          .filter((t) => t.Source === URD_SOURCE && t.invoice)
+          .map((t) => t.invoice)
+      );
+      setTaggedInvoices(set);
+    } catch (error) {
+      console.error("Error fetching tagged invoices:", error);
+    }
+  };
 
   useEffect(() => {
     const fetchProducts = async () => {
@@ -168,6 +195,7 @@ const URDPurchaseTable = () => {
 
   useEffect(() => {
     fetchUrdPurchases();
+    fetchTaggedInvoices();
   }, []);
 
   useEffect(() => {
@@ -387,8 +415,6 @@ const URDPurchaseTable = () => {
     }));
   };
 
-
-
   const handleSaveMelting = async () => {
     if (!canEdit) return;
 
@@ -422,6 +448,12 @@ const URDPurchaseTable = () => {
     }
   };
 
+  const handleTagEntry = (row) => {
+    if (!canEdit) return;
+    setTagEntryRow(row);
+    setShowTagEntryModal(true);
+  };
+
   const calculateNetWeight = ({
     gross,
     dust,
@@ -452,7 +484,7 @@ const URDPurchaseTable = () => {
   };
 
   const handleEdit = (row) => {
-    if (!canEdit) return; // Block if no edit permission
+    if (!canEdit) return;
     setFormData(row);
     setProductDetails({
       product_id: row.product_id,
@@ -473,7 +505,7 @@ const URDPurchaseTable = () => {
   };
 
   const handleDelete = async (urdpurchase_number) => {
-    if (!canDelete) return; // Block if no delete permission
+    if (!canDelete) return;
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this record?"
     );
@@ -501,7 +533,7 @@ const URDPurchaseTable = () => {
   };
 
   const handleSaveEdit = async () => {
-    if (!canEdit) return; // Block if no edit permission
+    if (!canEdit) return;
     try {
       const response = await fetch(
         `${baseURL}/api/urd-purchase/${formData.urdpurchase_number}`,
@@ -524,6 +556,12 @@ const URDPurchaseTable = () => {
     }
   };
 
+  const isMeltingSelected = (row) =>
+    Boolean(row.after_melting_pure_value) || Boolean(row.category);
+
+  const isTagEntrySelected = (row) =>
+    taggedInvoices.has(row.urdpurchase_number);
+
   const columns = useMemo(() => {
     const baseColumns = [
       {
@@ -540,58 +578,94 @@ const URDPurchaseTable = () => {
       { Header: "Net Weight", accessor: "eqt_wt" },
       { Header: "Rate", accessor: "rate" },
       { Header: "Total Amount", accessor: "total_amount" },
-      { Header: "After Melting Pure Value", accessor: "after_melting_pure_value" },
+      {
+        Header: "After Melting Pure Value",
+        accessor: "after_melting_pure_value",
+      },
       { Header: "Category", accessor: "category" },
     ];
 
     if (canEdit || canDelete) {
       baseColumns.push({
         Header: "Actions",
-        Cell: ({ row }) => (
-          <>
-            {canEdit && (
-              <FaFire
-                style={{
-                  cursor: "pointer",
-                  marginLeft: 10,
-                  color: "orange",
-                }}
-                title="Melting"
-                onClick={() => handleMelting(row.original)}
-              />
-            )}
-            {canEdit && (
-              <FaEdit
-                style={{
-                  cursor: "pointer",
-                  marginLeft: 10,
-                  color: "blue",
-                }}
-                title="Edit"
-                onClick={() => handleEdit(row.original)}
-              />
-            )}
-            {canDelete && (
-              <FaTrash
-                style={{
-                  cursor: "pointer",
-                  marginLeft: 10,
-                  color: "red",
-                }}
-                title="Delete"
-                onClick={() => handleDelete(row.original.urdpurchase_number)}
-              />
-            )}
-          </>
-        ),
+        Cell: ({ row }) => {
+          const original = row.original;
+          const meltingSelected = isMeltingSelected(original);
+          const tagSelected = isTagEntrySelected(original);
+
+          const disableMelting = tagSelected;
+          const disableTagEntry = meltingSelected;
+
+          return (
+            <>
+              {canEdit && (
+                <FaFire
+                  style={{
+                    cursor: disableMelting ? "not-allowed" : "pointer",
+                    marginLeft: 10,
+                    color: disableMelting ? "#ccc" : "orange",
+                    opacity: disableMelting ? 0.6 : 1,
+                    pointerEvents: disableMelting ? "none" : "auto",
+                  }}
+                  title={
+                    disableMelting ? "Tag Entry already selected" : "Melting"
+                  }
+                  onClick={() => {
+                    if (disableMelting) return;
+                    handleMelting(original);
+                  }}
+                />
+              )}
+              {canEdit && (
+                <FaTag
+                  style={{
+                    cursor: disableTagEntry ? "not-allowed" : "pointer",
+                    marginLeft: 10,
+                    color: disableTagEntry ? "#ccc" : "#0d6efd",
+                    opacity: disableTagEntry ? 0.6 : 1,
+                    pointerEvents: disableTagEntry ? "none" : "auto",
+                  }}
+                  title={
+                    disableTagEntry ? "Melting already selected" : "Tag Entry"
+                  }
+                  onClick={() => {
+                    if (disableTagEntry) return;
+                    handleTagEntry(original);
+                  }}
+                />
+              )}
+              {canEdit && (
+                <FaEdit
+                  style={{
+                    cursor: "pointer",
+                    marginLeft: 10,
+                    color: "blue",
+                  }}
+                  title="Edit"
+                  onClick={() => handleEdit(original)}
+                />
+              )}
+              {canDelete && (
+                <FaTrash
+                  style={{
+                    cursor: "pointer",
+                    marginLeft: 10,
+                    color: "red",
+                  }}
+                  title="Delete"
+                  onClick={() => handleDelete(original.urdpurchase_number)}
+                />
+              )}
+            </>
+          );
+        },
       });
     }
 
     return baseColumns;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canEdit, canDelete]);
+  }, [canEdit, canDelete, data, taggedInvoices]);
 
-  // Permission gates
   if (permissionLoading) {
     return <div style={{ padding: 20 }}>Loading permissions…</div>;
   }
@@ -758,7 +832,6 @@ const URDPurchaseTable = () => {
           </Modal.Footer>
         </Modal>
 
-
         {/* Melting Modal */}
         <Modal
           show={showMeltingModal}
@@ -766,7 +839,9 @@ const URDPurchaseTable = () => {
           dialogClassName="custom-modal-width"
         >
           <Modal.Header closeButton>
-            <Modal.Title>Melting Details - {meltingData.urdpurchase_number}</Modal.Title>
+            <Modal.Title>
+              Melting Details - {meltingData.urdpurchase_number}
+            </Modal.Title>
           </Modal.Header>
           <Modal.Body style={{ backgroundColor: "rgba(163, 110, 41, 0.08)" }}>
             <Row>
@@ -868,15 +943,24 @@ const URDPurchaseTable = () => {
                   value={meltingData.category}
                   onChange={handleMeltingInputChange}
                   options={products.map((product) => ({
-                    value: product.product_name || product.name || product.category,
-                    label: product.product_name || product.name || product.category,
+                    value:
+                      product.product_name ||
+                      product.name ||
+                      product.category,
+                    label:
+                      product.product_name ||
+                      product.name ||
+                      product.category,
                   }))}
                 />
               </Col>
             </Row>
           </Modal.Body>
           <Modal.Footer>
-            <Button variant="secondary" onClick={() => setShowMeltingModal(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => setShowMeltingModal(false)}
+            >
               Cancel
             </Button>
             {canEdit && (
@@ -886,6 +970,19 @@ const URDPurchaseTable = () => {
             )}
           </Modal.Footer>
         </Modal>
+
+        {/* Tag Entry Modal */}
+        {showTagEntryModal && tagEntryRow && (
+          <URDTagEntry
+            row={tagEntryRow}
+            onClose={() => {
+              setShowTagEntryModal(false);
+              setTagEntryRow(null);
+              fetchUrdPurchases();
+              fetchTaggedInvoices();
+            }}
+          />
+        )}
       </div>
     </div>
   );

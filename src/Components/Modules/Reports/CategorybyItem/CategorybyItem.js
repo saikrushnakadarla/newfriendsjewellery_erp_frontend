@@ -68,8 +68,13 @@ const buildPurchaseTotals = (lines, tags, normalSold = {}) => {
                 manufacturingAvailable: 0,
                 manufacturingSold: 0,
                 manufacturingOther: 0,
+                urdPurchaseTagGross: 0,
+                urdPurchaseTagAvailable: 0,
+                urdPurchaseTagSold: 0,
+                urdPurchaseTagOther: 0,
                 purchaseRows: [],
                 manufacturingRows: [],
+                urdPurchaseTagRows: [],
                 soldWt: 0,
             };
         }
@@ -90,13 +95,19 @@ const buildPurchaseTotals = (lines, tags, normalSold = {}) => {
         const status = String(entry.Status || '').trim().toLowerCase();
         const gross = number(entry.Gross_Weight);
 
-        if (source !== 'purchase' && source !== 'manufacturing') {
+        // ✅ Accept URD Purchase in addition to purchase / manufacturing
+        const isPurchase = source === 'purchase';
+        const isManufacturing = source === 'manufacturing';
+        const isUrdPurchase =
+            source === 'urd purchase' || source === 'urdpurchase';
+
+        if (!isPurchase && !isManufacturing && !isUrdPurchase) {
             return;
         }
 
         const item = ensureCategory(entry.category);
 
-        if (source === 'purchase') {
+        if (isPurchase) {
             item.purchaseRows.push(entry);
 
             if (status === 'available') {
@@ -108,7 +119,7 @@ const buildPurchaseTotals = (lines, tags, normalSold = {}) => {
             }
         }
 
-        if (source === 'manufacturing') {
+        if (isManufacturing) {
             item.manufacturingRows.push(entry);
 
             item.manufacturingGross += gross;
@@ -121,10 +132,24 @@ const buildPurchaseTotals = (lines, tags, normalSold = {}) => {
                 item.manufacturingOther += gross;
             }
         }
+
+        // ✅ URD Purchase tags land in their own bucket
+        if (isUrdPurchase) {
+            item.urdPurchaseTagRows.push(entry);
+
+            item.urdPurchaseTagGross += gross;
+
+            if (status === 'available') {
+                item.urdPurchaseTagAvailable += gross;
+            } else if (status === 'sold') {
+                item.urdPurchaseTagSold += gross;
+            } else {
+                item.urdPurchaseTagOther += gross;
+            }
+        }
     });
 
     // If opening-tag Sold records exist, use their actual status-wise weight.
-    // Otherwise retain the previous normal-sold calculation.
     Object.values(totals).forEach((item) => {
         if (item.purchaseRows.length > 0) {
             item.soldWt = item.purchaseSold;
@@ -189,8 +214,13 @@ const buildReport = (rows, purchaseTotals, urdPurchaseTotals) => {
                 manufacturingAvailable: 0,
                 manufacturingSold: 0,
                 manufacturingOther: 0,
+                urdPurchaseTagGross: 0,
+                urdPurchaseTagAvailable: 0,
+                urdPurchaseTagSold: 0,
+                urdPurchaseTagOther: 0,
                 purchaseRows: [],
                 manufacturingRows: [],
+                urdPurchaseTagRows: [],
                 soldWt: 0,
             };
 
@@ -252,12 +282,19 @@ const buildReport = (rows, purchaseTotals, urdPurchaseTotals) => {
                 manufacturingSold: purchase.manufacturingSold,
                 manufacturingOther: purchase.manufacturingOther,
 
+                // ✅ URD Purchase tags from opening_tags_entry
+                urdPurchaseTagGross: purchase.urdPurchaseTagGross,
+                urdPurchaseTagAvailable: purchase.urdPurchaseTagAvailable,
+                urdPurchaseTagSold: purchase.urdPurchaseTagSold,
+                urdPurchaseTagOther: purchase.urdPurchaseTagOther,
+
                 soldWt: totalSold,
                 availableWt: totalAvailable,
 
                 purchaseRows: purchase.purchaseRows,
                 manufacturingRows: purchase.manufacturingRows,
                 urdRows: urd.rows,
+                urdPurchaseTagRows: purchase.urdPurchaseTagRows,
                 items,
             };
         })
@@ -760,43 +797,67 @@ const Categorybyitem = () => {
 
                 <hr />
 
-                <h6 className="mb-2">URD Purchase</h6>
 
-                <Table bordered size="sm" responsive>
-                    <thead>
-                        <tr>
-                            <th>Source</th>
-                            <th>URD Purchase No.</th>
-                            <th>Date</th>
-                            <th>After Melting Pure Value (g)</th>
-                        </tr>
-                    </thead>
+              <h6 className="mb-2">URD Purchase</h6>
 
-                    <tbody>
-                        {(category.urdRows || []).length ? (
-                            category.urdRows.map((urd, i) => (
-                                <tr key={`urd-${i}`}>
-                                    <td>URD Purchase</td>
-                                    <td>
-                                        {urd.urdpurchase_number || 'N/A'}
-                                    </td>
-                                    <td>{formatDate(urd.date)}</td>
-                                    <td>
-                                        {number(
-                                            urd.after_melting_pure_value
-                                        ).toFixed(3)}
-                                    </td>
-                                </tr>
-                            ))
-                        ) : (
-                            <tr>
-                                <td colSpan="4" className="text-center">
-                                    No URD records found.
-                                </td>
-                            </tr>
-                        )}
-                    </tbody>
-                </Table>
+{/* ✅ URD Purchase tags from opening_tags_entry */}
+{category.urdPurchaseTagRows?.length ? (
+    <>
+        <p className="mb-2 fw-semibold">
+            URD Purchase Tags (Source = URD Purchase)
+        </p>
+        {renderTagRows(category.urdPurchaseTagRows)}
+        <div className="mt-3 mb-3">
+            <strong>URD Tag Gross:</strong>{' '}
+            {category.urdPurchaseTagGross.toFixed(3)} g
+            {' | '}
+            <strong className="text-success">Available:</strong>{' '}
+            {category.urdPurchaseTagAvailable.toFixed(3)} g
+            {' | '}
+            <strong className="text-danger">Sold:</strong>{' '}
+            {category.urdPurchaseTagSold.toFixed(3)} g
+            {' | '}
+            <strong className="text-warning">Other Status:</strong>{' '}
+            {category.urdPurchaseTagOther.toFixed(3)} g
+        </div>
+    </>
+) : (
+    <p className="text-muted">No URD Purchase tag records found.</p>
+)}
+
+{/* Existing URD Purchase header rows from /get-purchases */}
+<p className="mb-2 fw-semibold mt-3">URD Purchases (After Melting Pure Value)</p>
+<Table bordered size="sm" responsive>
+    <thead>
+        <tr>
+            <th>Source</th>
+            <th>URD Purchase No.</th>
+            <th>Date</th>
+            <th>After Melting Pure Value (g)</th>
+        </tr>
+    </thead>
+
+    <tbody>
+        {(category.urdRows || []).length ? (
+            category.urdRows.map((urd, i) => (
+                <tr key={`urd-${i}`}>
+                    <td>URD Purchase</td>
+                    <td>{urd.urdpurchase_number || 'N/A'}</td>
+                    <td>{formatDate(urd.date)}</td>
+                    <td>
+                        {number(urd.after_melting_pure_value).toFixed(3)}
+                    </td>
+                </tr>
+            ))
+        ) : (
+            <tr>
+                <td colSpan="4" className="text-center">
+                    No URD records found.
+                </td>
+            </tr>
+        )}
+    </tbody>
+</Table>
 
                 <hr />
 

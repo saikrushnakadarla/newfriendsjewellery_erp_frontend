@@ -39,6 +39,7 @@ const TagEntry = ({ handleCloseTagModal, selectedProduct, fetchBalance }) => {
         account_name: selectedProduct.account_name,
         category: selectedProduct.category,
         invoice: selectedProduct.invoice,
+        urdpurchase_id: selectedProduct?.urdpurchase_id || "",
         sub_category: "",
         subcategory_id: "",
         // subcategory_id: "SBI001",
@@ -1112,6 +1113,7 @@ const TagEntry = ({ handleCloseTagModal, selectedProduct, fetchBalance }) => {
 
             alert(isUpdating ? "Stock updated successfully!" : "Stock added successfully!");
             fetchData(); // Refresh data
+            fetchTagData();
 
             setIsEditMode(false); // Exit edit mode
 
@@ -1687,36 +1689,49 @@ const TagEntry = ({ handleCloseTagModal, selectedProduct, fetchBalance }) => {
 
     const [isEditMode, setIsEditMode] = useState(false); // State to toggle form visibility
 
-    const fetchTagData = async () => {
-        try {
-            const response = await fetch(`${baseURL}/get/opening-tags-entry`);
-            const jsonData = await response.json();
+const fetchTagData = async () => {
+    try {
+        const response = await fetch(`${baseURL}/get/opening-tags-entry`);
+        const jsonData = await response.json();
 
-            console.log("Fetched Data:", jsonData); // Log the entire response
+        if (jsonData.result && Array.isArray(jsonData.result)) {
+            const src = selectedProduct?.source || "Purchase";
 
-            if (jsonData.result && Array.isArray(jsonData.result)) {
-                // Filter data based on selectedProduct conditions
-                const filteredData = jsonData.result.filter(
-                    (item) =>
+            const filteredData = jsonData.result
+                .filter((item) => {
+                    // ✅ For URD: match strictly on invoice (= urdpurchase_number) + Source
+                    if (src === "URD Purchase") {
+                        return (
+                            String(item.invoice) === String(selectedProduct.invoice) &&
+                            item.Source === "URD Purchase"
+                        );
+                    }
+
+                    // ✅ Manufacturing / Purchase / others: keep original logic
+                    return (
                         item.invoice === selectedProduct.invoice &&
                         item.category === selectedProduct.category
-                );
+                    );
+                })
+                // ✅ Newest tag on top
+                .sort((a, b) => (b.opentag_id || 0) - (a.opentag_id || 0));
 
-                setData(filteredData);
-            } else {
-                console.error("Unexpected API response format:", jsonData);
-                setData([]);
-            }
-        } catch (error) {
-            console.error("Error fetching data:", error);
+            setData(filteredData);
+        } else {
+            console.error("Unexpected API response format:", jsonData);
             setData([]);
-        } finally {
-            setLoading(false);
         }
-    };
+    } catch (error) {
+        console.error("Error fetching data:", error);
+        setData([]);
+    } finally {
+        setLoading(false);
+    }
+};
+
     useEffect(() => {
         fetchTagData();
-    }, [selectedProduct]);
+    }, [selectedProduct?.invoice, selectedProduct?.source]);
 
     const handleEdit = (rowData) => {
         setFormData(rowData);
