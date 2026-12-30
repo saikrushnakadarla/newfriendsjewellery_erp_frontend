@@ -6,24 +6,37 @@ import axios from "axios";
 import baseURL from "../../../../Url/NodeBaseURL";
 import usePermission from "../../../../Components/hooks/usePermissions";
 
-function MetalType() {
-  const [formData, setFormData] = useState({
-    metal_name: "",
-    hsn_code: "",
-    description: "",
-    default_purity: "",
-    default_purity_for_rate_entry: "",
-    default_purity_for_old_metal: "",
-    default_issue_purity: "",
-  });
+const PURITY_OPTIONS = [
+  { value: "99.9", label: "99.9%" },
+  { value: "99.5", label: "99.5%" },
+  { value: "95.0", label: "95.0%" },
+];
 
+const normalizePurity = (val) => {
+  if (val === null || val === undefined || val === "") return "";
+  const num = Number(val);
+  if (Number.isNaN(num)) return "";
+  const match = PURITY_OPTIONS.find((o) => Number(o.value) === num);
+  return match ? match.value : String(val);
+};
+
+const EMPTY_FORM = {
+  metal_name: "",
+  hsn_code: "",
+  description: "",
+  default_purity: "",
+  default_purity_for_rate_entry: "",
+  default_purity_for_old_metal: "",
+  default_issue_purity: "",
+};
+
+function MetalType() {
+  const [formData, setFormData] = useState({ ...EMPTY_FORM });
   const [submittedData, setSubmittedData] = useState([]);
   const [editing, setEditing] = useState(null);
   const [errors, setErrors] = useState({});
   const formRef = useRef(null);
-  const containerRef = useRef(null);
 
-  // Role-based permissions for Metal Type
   const {
     canView,
     canCreate,
@@ -32,23 +45,24 @@ function MetalType() {
     loading: permissionLoading,
   } = usePermission("metal_type");
 
-  // Fetch data
+  const fetchData = async () => {
+    try {
+      const response = await axios.get(`${baseURL}/metaltype`);
+      setSubmittedData(response.data);
+    } catch (error) {
+      console.error("Error fetching data:", error);
+    }
+  };
+
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const response = await axios.get(`${baseURL}/metaltype`);
-        setSubmittedData(response.data);
-      } catch (error) {
-        console.error("Error fetching data:", error);
-      }
-    };
     fetchData();
   }, []);
 
-  // Validation
   const validateMetalName = (value) => /^[A-Za-z\s]+$/.test(value);
-  const validateDescription = (value) => value.trim() !== "";
-  const validatePurity = (value) => /^[0-9.]+$/.test(value);
+  const validatePurity = (value) =>
+    value === "" || value === null || value === undefined
+      ? true
+      : /^[0-9.]+$/.test(String(value));
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -57,17 +71,16 @@ function MetalType() {
       updatedValue = value.toUpperCase();
     }
     setFormData({ ...formData, [name]: updatedValue });
+    if (errors[name]) {
+      setErrors((prev) => ({ ...prev, [name]: undefined }));
+    }
   };
 
   const validateForm = () => {
     const formErrors = {};
 
-    if (!validateMetalName(formData.metal_name)) {
+    if (!formData.metal_name || !validateMetalName(formData.metal_name)) {
       formErrors.metal_name = "Metal Name should contain only alphabets.";
-    }
-
-    if (!validateDescription(formData.description)) {
-      formErrors.description = "Description is required.";
     }
 
     [
@@ -88,70 +101,154 @@ function MetalType() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    if (!validateForm()) {
+      console.warn("Validation failed:", errors);
+      return;
+    }
+
     if (editing) {
-      if (!canEdit) return; // Block update if denied
+      if (!canEdit) return;
       try {
-        const response = await axios.put(
-          `${baseURL}/metaltype/${editing}`,
-          formData
-        );
+        const payload = {
+          metal_name: formData.metal_name,
+          hsn_code: formData.hsn_code || "",
+          description: formData.description || "",
+          default_purity:
+            formData.default_purity === "" ? null : formData.default_purity,
+          default_purity_for_rate_entry:
+            formData.default_purity_for_rate_entry === ""
+              ? null
+              : formData.default_purity_for_rate_entry,
+          default_purity_for_old_metal:
+            formData.default_purity_for_old_metal === ""
+              ? null
+              : formData.default_purity_for_old_metal,
+          default_issue_purity:
+            formData.default_issue_purity === ""
+              ? null
+              : formData.default_issue_purity,
+        };
+
+        await axios.put(`${baseURL}/metaltype/${editing}`, payload);
         alert(`Metal Type updated successfully!`);
-        setSubmittedData(
-          submittedData.map((item) =>
-            item.metal_type_id === editing ? { ...item, ...formData } : item
+
+        setSubmittedData((prev) =>
+          prev.map((item) =>
+            (item.metal_type_id ?? item.id) === editing
+              ? { ...item, ...payload }
+              : item
           )
         );
       } catch (error) {
-        console.error("Error submitting data:", error);
+        console.error("Error updating data:", error);
+        alert(
+          `Failed to update: ${
+            error.response?.data?.message || error.message
+          }`
+        );
+        return;
       }
     } else {
-      if (!canCreate) return; // Block create if denied
+      if (!canCreate) return;
       try {
-        const response = await axios.post(`${baseURL}/metaltype`, formData);
+        const payload = {
+          metal_name: formData.metal_name,
+          hsn_code: formData.hsn_code || "",
+          description: formData.description || "",
+          default_purity:
+            formData.default_purity === "" ? null : formData.default_purity,
+          default_purity_for_rate_entry:
+            formData.default_purity_for_rate_entry === ""
+              ? null
+              : formData.default_purity_for_rate_entry,
+          default_purity_for_old_metal:
+            formData.default_purity_for_old_metal === ""
+              ? null
+              : formData.default_purity_for_old_metal,
+          default_issue_purity:
+            formData.default_issue_purity === ""
+              ? null
+              : formData.default_issue_purity,
+        };
+
+        const response = await axios.post(`${baseURL}/metaltype`, payload);
         alert(`Metal Type created successfully!`);
-        setSubmittedData([
-          ...submittedData,
-          { ...formData, metal_type_id: response.data.id },
+        setSubmittedData((prev) => [
+          ...prev,
+          {
+            ...payload,
+            metal_type_id: response.data.id,
+            id: response.data.id,
+          },
         ]);
       } catch (error) {
-        console.error("Error submitting data:", error);
+        console.error("Error creating data:", error);
+        alert(
+          `Failed to create: ${
+            error.response?.data?.message || error.message
+          }`
+        );
+        return;
       }
     }
 
-    setFormData({
-      metal_name: "",
-      hsn_code: "",
-      description: "",
-      default_purity: "",
-      default_purity_for_rate_entry: "",
-      default_purity_for_old_metal: "",
-      default_issue_purity: "",
-    });
+    setFormData({ ...EMPTY_FORM });
     setEditing(null);
+    setErrors({});
   };
 
-  const handleDelete = async (id) => {
-    if (!canDelete) return; // Block delete if denied
+  // ✅ UPDATED: receive full row so we can show Metal Name in confirm
+  const handleDelete = async (row) => {
+    if (!canDelete) return;
+
+    const id = row.metal_type_id ?? row.id;
+    const name = row.metal_name || "this record";
+
     const isConfirmed = window.confirm(
-      `Are you sure you want to delete the record with ID ${id}?`
+      `Are you sure you want to delete "${name}"?`
     );
     if (!isConfirmed) return;
 
     try {
       await axios.delete(`${baseURL}/metaltype/${id}`);
       setSubmittedData((prev) =>
-        prev.filter((item) => item.metal_type_id !== id)
+        prev.filter((item) => (item.metal_type_id ?? item.id) !== id)
       );
     } catch (error) {
       console.error("Error deleting record:", error);
+      alert(
+        `Failed to delete: ${error.response?.data?.message || error.message}`
+      );
     }
   };
 
   const handleEdit = (id) => {
-    if (!canEdit) return; // Block opening edit form if denied
-    const itemToEdit = submittedData.find((item) => item.metal_type_id === id);
-    setFormData({ ...itemToEdit });
+    if (!canEdit) return;
+
+    const itemToEdit = submittedData.find(
+      (item) => (item.metal_type_id ?? item.id) === id
+    );
+    if (!itemToEdit) {
+      console.warn("Record not found for id:", id);
+      return;
+    }
+
+    setFormData({
+      metal_name: itemToEdit.metal_name || "",
+      hsn_code: itemToEdit.hsn_code || "",
+      description: itemToEdit.description || "",
+      default_purity: normalizePurity(itemToEdit.default_purity),
+      default_purity_for_rate_entry: normalizePurity(
+        itemToEdit.default_purity_for_rate_entry
+      ),
+      default_purity_for_old_metal: normalizePurity(
+        itemToEdit.default_purity_for_old_metal
+      ),
+      default_issue_purity: normalizePurity(itemToEdit.default_issue_purity),
+    });
+
     setEditing(id);
+    setErrors({});
 
     setTimeout(() => {
       formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -174,40 +271,41 @@ function MetalType() {
       { Header: "Default Issue Purity", accessor: "default_issue_purity" },
     ];
 
-    // Actions column only if edit or delete allowed
     if (canEdit || canDelete) {
       baseColumns.push({
         Header: "Action",
-        Cell: ({ row }) => (
-          <div className="d-flex align-items-center">
-            {canEdit && (
-              <button
-                className="action-button edit-button"
-                title="Edit"
-                onClick={() => handleEdit(row.original.metal_type_id)}
-              >
-                <FaEdit />
-              </button>
-            )}
-            {canDelete && (
-              <button
-                className="action-button delete-button"
-                title="Delete"
-                onClick={() => handleDelete(row.original.metal_type_id)}
-              >
-                <FaTrash />
-              </button>
-            )}
-          </div>
-        ),
+        Cell: ({ row }) => {
+          const rowId = row.original.metal_type_id ?? row.original.id;
+          return (
+            <div className="d-flex align-items-center">
+              {canEdit && (
+                <button
+                  className="action-button edit-button"
+                  title="Edit"
+                  onClick={() => handleEdit(rowId)}
+                >
+                  <FaEdit />
+                </button>
+              )}
+              {canDelete && (
+                <button
+                  className="action-button delete-button"
+                  title="Delete"
+                  onClick={() => handleDelete(row.original)} // ✅ pass full row
+                >
+                  <FaTrash />
+                </button>
+              )}
+            </div>
+          );
+        },
       });
     }
 
     return baseColumns;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canEdit, canDelete]);
+  }, [canEdit, canDelete, submittedData]);
 
-  // Permission gates
   if (permissionLoading) {
     return <div style={{ padding: 20 }}>Loading permissions…</div>;
   }
@@ -223,7 +321,6 @@ function MetalType() {
     );
   }
 
-  // Form visible only if user can create or edit
   const showForm = canCreate || canEdit;
 
   return (
@@ -256,19 +353,12 @@ function MetalType() {
                   type="select"
                   value={formData.default_purity}
                   onChange={handleChange}
-                  options={[
-                    { value: "99.9", label: "99.9%" },
-                    { value: "99.5", label: "99.5%" },
-                    { value: "95.0", label: "95.0%" },
-                  ]}
+                  options={PURITY_OPTIONS}
                   error={errors.default_purity}
                 />
               </div>
               {errors.default_purity && (
-                <p
-                  style={{ color: "red", fontSize: "15px" }}
-                  className="error-message"
-                >
+                <p style={{ color: "red", fontSize: "15px" }} className="error-message">
                   {errors.default_purity}
                 </p>
               )}
@@ -280,18 +370,11 @@ function MetalType() {
                   type="select"
                   value={formData.default_purity_for_rate_entry}
                   onChange={handleChange}
-                  options={[
-                    { value: "99.9", label: "99.9%" },
-                    { value: "99.5", label: "99.5%" },
-                    { value: "95.0", label: "95.0%" },
-                  ]}
+                  options={PURITY_OPTIONS}
                   error={errors.default_purity_for_rate_entry}
                 />
                 {errors.default_purity_for_rate_entry && (
-                  <p
-                    style={{ color: "red", fontSize: "15px" }}
-                    className="error-message"
-                  >
+                  <p style={{ color: "red", fontSize: "15px" }} className="error-message">
                     {errors.default_purity_for_rate_entry}
                   </p>
                 )}
@@ -302,18 +385,11 @@ function MetalType() {
                   type="select"
                   value={formData.default_purity_for_old_metal}
                   onChange={handleChange}
-                  options={[
-                    { value: "99.9", label: "99.9%" },
-                    { value: "99.5", label: "99.5%" },
-                    { value: "95.0", label: "95.0%" },
-                  ]}
+                  options={PURITY_OPTIONS}
                   error={errors.default_purity_for_old_metal}
                 />
                 {errors.default_purity_for_old_metal && (
-                  <p
-                    style={{ color: "red", fontSize: "15px" }}
-                    className="error-message"
-                  >
+                  <p style={{ color: "red", fontSize: "15px" }} className="error-message">
                     {errors.default_purity_for_old_metal}
                   </p>
                 )}
@@ -324,11 +400,7 @@ function MetalType() {
                   type="select"
                   value={formData.default_issue_purity}
                   onChange={handleChange}
-                  options={[
-                    { value: "99.9", label: "99.9%" },
-                    { value: "99.5", label: "99.5%" },
-                    { value: "95.0", label: "95.0%" },
-                  ]}
+                  options={PURITY_OPTIONS}
                   error={errors.default_issue_purity}
                 />
               </div>
@@ -344,10 +416,7 @@ function MetalType() {
           </>
         )}
 
-        <div
-          style={{ marginTop: "20px" }}
-          className="purity-table-container"
-        >
+        <div style={{ marginTop: "20px" }} className="purity-table-container">
           <DataTable columns={columns} data={[...submittedData].reverse()} />
         </div>
       </div>
