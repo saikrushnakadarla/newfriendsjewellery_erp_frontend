@@ -7,11 +7,10 @@ const ProductTable = ({ orderDetails, onDelete, onEdit, isManufacturing = false 
   const columns = isManufacturing
     ? [
         ["Category", "category"], ["Barcode", "code"], ["Item Name", "product_name"],
-        ["Purity", "purity"], ["Gross Wt", "gross_weight"], ["Stone Wt", "stone_weight"],
-        ["Net Wt", "weight_bw"], ["Order Item", "item_name"], ["Design", "design_name"],
-        ["Est. Wt", "estimated_weight"], ["Qty", "qty"], ["Size", "size"],
-        ["Delivery", "delivery_date"], ["Charges On", "mc_on"], ["Rate", "mc_per_gram"],
-        ["Total", "total_price"], ["Remarks", "remarks"],
+        ["Purity", "purity"], ["Gross Wt", "gross_weight"], ["Order Item", "item_name"],
+        ["Design", "design_name"], ["Est. Wt", "estimated_weight"], ["Qty", "qty"],
+        ["Size", "size"], ["Delivery", "delivery_date"], ["Charges On", "mc_on"],
+        ["Rate", "mc_per_gram"], ["Total", "total_price"], ["Remarks", "remarks"],
       ]
     : [
         ["Product Name", "product_name"], ["Metal", "metal_type"], ["Design Name", "design_name"],
@@ -21,10 +20,7 @@ const ProductTable = ({ orderDetails, onDelete, onEdit, isManufacturing = false 
         ["Tax Amt", "tax_amt"], ["Total Price", "total_price"],
       ];
 
-  const totals = {
-    gross_weight: 3, stone_weight: 3, weight_bw: 3,
-    estimated_weight: 3, qty: 0, total_price: 2,
-  };
+  const totals = { gross_weight: 3, estimated_weight: 3, qty: 0, total_price: 2 };
 
   const sum = (key) =>
     orderDetails.reduce((s, item) => s + (parseFloat(item[key]) || 0), 0).toFixed(totals[key]);

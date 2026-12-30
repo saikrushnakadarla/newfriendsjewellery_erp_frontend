@@ -594,7 +594,11 @@ const URDPurchaseTable = () => {
         accessor: "after_melting_pure_value",
       },
       { Header: "Category", accessor: "category" },
-      { Header: "Stock Type", accessor: "stock_type" }
+     {
+  Header: "Stock Type",
+  id: "stock_type",
+  accessor: (row) => (row.stock_type === "Normal Gold" ? "Raw Gold" : row.stock_type),
+}
     ];
 
     if (canEdit || canDelete) {
@@ -975,7 +979,7 @@ const URDPurchaseTable = () => {
                     value={meltingData.stock_type}
                     onChange={handleMeltingInputChange}
                     options={[
-                      { value: "Normal Gold", label: "Normal Gold" },
+                     { value: "Normal Gold", label: "Raw Gold" },
                       { value: "Gold Ornaments", label: "Gold Ornaments" },
                     ]}
                   />

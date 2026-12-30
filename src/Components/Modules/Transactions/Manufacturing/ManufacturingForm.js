@@ -92,7 +92,6 @@ const toDataUrl = async (src) => {
 const validateItem = (f) =>
   f.category && f.code && f.product_name && f.item_name &&
   parseFloat(f.gross_weight) > 0 &&
-  (parseFloat(f.stone_weight) || 0) < parseFloat(f.gross_weight) &&
   parseFloat(f.estimated_weight) > 0;
 
 const toManufacturingRow = (f, products) => {
@@ -100,8 +99,9 @@ const toManufacturingRow = (f, products) => {
 
   return {
     ...f,
+    stone_weight: "", // not used in manufacturing
     qty: f.qty || 1,
-    weight_bw: calc.net,
+    weight_bw: calc.net, // same as gross weight
     total_weight_av: calc.net,
     va_percent: 0,
     wastage_weight: 0,

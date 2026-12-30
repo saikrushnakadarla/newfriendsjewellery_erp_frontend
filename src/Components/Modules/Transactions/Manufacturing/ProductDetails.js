@@ -5,10 +5,9 @@ import { FaTrash, FaCamera, FaUpload } from "react-icons/fa";
 import Webcam from "react-webcam";
 
 // Worker totals: Net Wt = Gross - Stone, Charges = rate x net weight (or x qty)
+// Charges = rate x gross weight (Per Gram) or rate x qty (Per Piece)
 export const calcWorkerCharges = (f) => {
-  const gross = parseFloat(f.gross_weight) || 0;
-  const stone = parseFloat(f.stone_weight) || 0;
-  const net = Math.max(0, gross - stone);
+  const net = Math.max(0, parseFloat(f.gross_weight) || 0);
   const mcOn = f.mc_on === "Per Piece" ? "Per Piece" : "Per Gram";
   const rate = parseFloat(f.mc_per_gram) || 0;
   const qty = parseFloat(f.qty) || 1;
@@ -159,7 +158,7 @@ const ProductDetails = ({
 
   // ---------------- Manufacturing layout ----------------
   // Mandatory: Barcode, Gross Wt, Estimated Wt (marked with *)
-  if (isManufacturing) {
+   if (isManufacturing) {
     const calc = calcWorkerCharges(formData);
 
     return (
@@ -169,7 +168,7 @@ const ProductDetails = ({
           {field(2, "Category", "category", { type: "select", options: categoryOptions })}
           {barcodeField(2, "Barcode *")}
           {field(2, "Item Name", "product_name")}
-          {field(2, "Gross Wt (Giving) *", "gross_weight")}
+          {field(2, "Gross Wt (Given) *", "gross_weight")}
         </Row>
 
         <h6 className="mb-2 mt-2">Item Details</h6>
@@ -177,8 +176,6 @@ const ProductDetails = ({
           {field(2, "Item Name", "item_name")}
           {field(2, "Design Name", "design_name", { type: "select", options: designOptions })}
           {field(2, "Purity", "purity", { type: "select", options: purityOptions })}
-          {field(1, "Stone Wt", "stone_weight")}
-          {field(1, "Net Wt", "weight_bw", { value: calc.net, readOnly: true })}
           {field(2, "Estimated Wt *", "estimated_weight")}
           {field(1, "Qty", "qty")}
           {field(1, "Size", "size")}

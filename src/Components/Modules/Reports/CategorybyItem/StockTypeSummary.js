@@ -3,13 +3,23 @@ import { Table, Form } from 'react-bootstrap';
 import axios from 'axios';
 import baseURL from '../../../../Url/NodeBaseURL';
 
-const TYPES = ['Normal Gold', 'Gold Ornaments', 'Not Set'];
+// Database values stay the same, only the label on screen changes
+const TYPES = ['Normal Gold', 'Gold Ornaments'];
+const LABELS = { 'Normal Gold': 'Raw Gold', 'Gold Ornaments': 'Gold Ornaments' };
 const num = (v) => Number(v) || 0;
 const text = (v) => String(v || '').trim().toLowerCase();
 const isGold = (metal) => text(metal) === 'gold';
 const typeOf = (value) => (TYPES.includes(value) ? value : 'Not Set');
 
+// A 404 from these APIs means "no records yet", not a failure
+const getOrEmpty = (url) =>
+    axios.get(url).catch((err) => {
+        if (err.response?.status === 404) return { data: [] };
+        throw err;
+    });
+
 const buildBalance = (lines, tags, urdRows, normalSold, karigar) => {
+    // 'Not Set' is collected but never shown or added to the total
     const balance = { 'Normal Gold': 0, 'Gold Ornaments': 0, 'Not Set': 0 };
     const typeByTag = {};
     const typesByInvoice = {};
@@ -83,12 +93,9 @@ const StockTypeSummary = () => {
         const load = async () => {
             try {
                 const [purchases, tags, urd, sold, karigar] = await Promise.all([
-                    axios.get(`${baseURL}/get-unique-purchase-details`),
-                    axios.get(`${baseURL}/get/opening-tags-entry`),
-                    axios.get(`${baseURL}/get-purchases`).catch((err) => {
-                        if (err.response?.status === 404) return { data: [] };
-                        throw err;
-                    }),
+                    getOrEmpty(`${baseURL}/get-unique-purchase-details`),
+                    getOrEmpty(`${baseURL}/get/opening-tags-entry`),
+                    getOrEmpty(`${baseURL}/get-purchases`),
                     axios.get(`${baseURL}/purchase-normal-sold`),
                     axios.get(`${baseURL}/purchase-karigar-qty`),
                 ]);
@@ -120,8 +127,10 @@ const StockTypeSummary = () => {
         load();
     }, []);
 
-    if (error) return <p className="text-danger mt-3">Stock balance could not be loaded.</p>;
+    if (error) return <p className="text-muted mt-3">Stock balance could not be loaded. Please refresh.</p>;
     if (!balance) return <p className="mt-3">Loading stock balance...</p>;
+    // Nothing to show yet
+    if (TYPES.every((type) => balance[type] === 0)) return null;
 
     const visible = filter === 'All' ? TYPES : [filter];
     const total = visible.reduce((s, type) => s + balance[type], 0);
@@ -136,8 +145,9 @@ const StockTypeSummary = () => {
                     style={{ width: '220px' }}
                 >
                     <option value="All">All</option>
-                    <option value="Normal Gold">Normal Gold</option>
-                    <option value="Gold Ornaments">Gold Ornaments</option>
+                    {TYPES.map((type) => (
+                        <option key={type} value={type}>{LABELS[type]}</option>
+                    ))}
                 </Form.Select>
             </div>
 
@@ -151,7 +161,7 @@ const StockTypeSummary = () => {
                 <tbody>
                     {visible.map((type) => (
                         <tr key={type}>
-                            <td>{type}</td>
+                            <td>{LABELS[type]}</td>
                             <td>{balance[type].toFixed(3)}</td>
                         </tr>
                     ))}
