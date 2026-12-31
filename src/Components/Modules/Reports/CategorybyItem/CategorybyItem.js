@@ -48,10 +48,11 @@ const groupBy = (rows, getKey) =>
  *
  * - Gross weight comes from purchase lines, so no tag is needed to show it.
  * - Sold = sold tags + sales made without a tag (normalSold).
- * - Available = Gross - Sold (calculated in buildReport).
+ * - Karigar = weight given to karigar for manufacturing.
+ * - Available = Gross - Sold - Karigar (calculated in buildReport).
  * - Each opening-tag record is counted individually.
  */
-const buildPurchaseTotals = (lines, tags, normalSold = {}) => {
+const buildPurchaseTotals = (lines, tags, normalSold = {}, karigar = {}) => {
     const totals = {};
 
     const getCategory = (row) =>
@@ -78,6 +79,7 @@ const buildPurchaseTotals = (lines, tags, normalSold = {}) => {
                 manufacturingRows: [],
                 urdPurchaseTagRows: [],
                 normalSold: 0,
+                karigarQty: 0,
             };
         }
 
@@ -89,6 +91,7 @@ const buildPurchaseTotals = (lines, tags, normalSold = {}) => {
         const item = ensureCategory(line.category);
         item.purchaseGross += number(line.gross_weight);
         item.normalSold += number(normalSold[line.id]);
+        item.karigarQty += number(karigar[line.id]?.total);
         item.lineRows.push(line);
     });
 
@@ -213,6 +216,7 @@ const buildReport = (rows, purchaseTotals, urdPurchaseTotals) => {
                 purchaseRows: [],
                 manufacturingRows: [],
                 urdPurchaseTagRows: [],
+                karigarQty: 0,
             };
 
             const urd = urdPurchaseTotals[key] || {
@@ -231,7 +235,10 @@ const buildReport = (rows, purchaseTotals, urdPurchaseTotals) => {
                 purchase.manufacturingSold +
                 purchase.urdPurchaseTagSold;
 
-            const totalAvailable = Math.max(0, totalGross - totalSold);
+            const totalAvailable = Math.max(
+                0,
+                totalGross - totalSold - purchase.karigarQty
+            );
 
             const items = Object.entries(
                 groupBy(
@@ -261,9 +268,13 @@ const buildReport = (rows, purchaseTotals, urdPurchaseTotals) => {
                 manufacturingGross: purchase.manufacturingGross,
                 urdPurchaseGross: urd.urdPurchaseGross,
 
-                purchaseAvailable: Math.max(0, purchase.purchaseGross - purchase.purchaseSold),
+                purchaseAvailable: Math.max(
+                    0,
+                    purchase.purchaseGross - purchase.purchaseSold - purchase.karigarQty
+                ),
                 purchaseSold: purchase.purchaseSold,
                 purchaseOther: purchase.purchaseOther,
+                karigarQty: purchase.karigarQty,
 
                 manufacturingAvailable: Math.max(0, purchase.manufacturingGross - purchase.manufacturingSold),
                 manufacturingSold: purchase.manufacturingSold,
@@ -289,10 +300,13 @@ const buildReport = (rows, purchaseTotals, urdPurchaseTotals) => {
 };
 
 const fetchPurchaseTotals = async () => {
-    const [purchases, tags, normalSold] = await Promise.all([
+    const [purchases, tags, normalSold, karigar] = await Promise.all([
         getOrEmpty(`${baseURL}/get-unique-purchase-details`),
         getOrEmpty(`${baseURL}/get/opening-tags-entry`),
         axios.get(`${baseURL}/purchase-normal-sold`).catch(() => ({
+            data: {},
+        })),
+        axios.get(`${baseURL}/purchase-karigar-qty`).catch(() => ({
             data: {},
         })),
     ]);
@@ -318,7 +332,8 @@ const fetchPurchaseTotals = async () => {
     return buildPurchaseTotals(
         purchaseLines,
         tags.data?.result || [],
-        normalSold.data || {}
+        normalSold.data || {},
+        karigar.data || {}
     );
 };
 
@@ -413,6 +428,7 @@ const Categorybyitem = () => {
             'Purchase Available Wt': Number(c.purchaseAvailable.toFixed(3)),
             'Purchase Sold Wt': Number(c.purchaseSold.toFixed(3)),
             'Purchase Other Status Wt': Number(c.purchaseOther.toFixed(3)),
+            'Karigar Wt': Number(c.karigarQty.toFixed(3)),
             'Manufacturing Gross Wt': Number(c.manufacturingGross.toFixed(3)),
             'Manufacturing Available Wt': Number(c.manufacturingAvailable.toFixed(3)),
             'Manufacturing Sold Wt': Number(c.manufacturingSold.toFixed(3)),
@@ -550,6 +566,7 @@ const Categorybyitem = () => {
             },
             weight('Total Gross Wt (g)', 'purchaseGross'),
             weight('Total Sold Wt (g)', 'soldWt'),
+            weight('Karigar Wt (g)', 'karigarQty'),
             weight('Total Available Wt (g)', 'availableWt'),
         ];
     }, []);
@@ -754,6 +771,9 @@ const Categorybyitem = () => {
                     {' | '}
                     <strong className="text-danger">Sold:</strong>{' '}
                     {category.purchaseSold.toFixed(3)} g
+                    {' | '}
+                    <strong>Given to Karigar:</strong>{' '}
+                    {category.karigarQty.toFixed(3)} g
                     {' | '}
                     <strong className="text-warning">Other Status:</strong>{' '}
                     {category.purchaseOther.toFixed(3)} g

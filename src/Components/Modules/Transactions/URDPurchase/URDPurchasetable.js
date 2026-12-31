@@ -970,7 +970,7 @@ const URDPurchaseTable = () => {
                   }))}
                 />
               </Col>
-                            {meltingData.metal?.toLowerCase() === "gold" && (
+            {meltingData.metal?.toLowerCase() === "gold" && (
                 <Col xs={12} md={4}>
                   <InputField
                     label="Stock Type"
